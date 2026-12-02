@@ -18,7 +18,15 @@
 <div class="scanlines" aria-hidden="true"></div>
 <canvas id="ov" aria-hidden="true"></canvas>
 
-<main id="app" data-state="idle">
+<div class="boot" id="boot" role="dialog" aria-label="Connect to the Oracle">
+  <div class="boot-inner">
+    <pre class="boot-log" id="bootLog" aria-hidden="true"></pre>
+    <button class="btn boot-btn" id="bootBtn" type="button">&gt; CONNECT TO THE ORACLE</button>
+    <p class="boot-note">Turn your sound on — the Oracle speaks.</p>
+  </div>
+</div>
+
+<main id="app" data-state="boot">
   <header class="hud hud-top">
     <span>NODE://ORACLE-7</span>
     <span class="hud-right">

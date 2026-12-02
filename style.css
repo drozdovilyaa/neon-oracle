@@ -144,6 +144,28 @@ main {
 [data-state="scanning"] .ring-mid { animation-duration: 1.2s; }
 [data-state="decrypting"] .ring-outer, [data-state="decrypting"] .ring-mid { animation-duration: .5s; }
 
+/* ---------- boot / connect screen ---------- */
+.boot {
+  position: fixed; inset: 0; z-index: 18;
+  display: grid; place-items: center; padding: 24px 16px;
+  background: radial-gradient(ellipse at center, rgba(5,1,13,.72), rgba(5,1,13,.94) 70%);
+  cursor: pointer; transition: opacity .6s ease;
+}
+.boot.gone { opacity: 0; pointer-events: none; }
+.boot.glitch-out { animation: domGlitch .45s steps(1); }
+.boot-inner { width: min(420px, 100%); display: flex; flex-direction: column; align-items: center; gap: 22px; text-align: center; }
+.boot-log {
+  width: 100%; min-height: 7.6em; text-align: left;
+  font-family: "Share Tech Mono", monospace; font-size: clamp(13px, 3.6vw, 15px); line-height: 1.5;
+  color: var(--cyan); text-shadow: 0 0 6px var(--cyan); white-space: pre-wrap;
+}
+.boot-btn { opacity: 0; transform: translateY(10px); transition: opacity .6s, transform .6s; animation: bootPulse 1.6s ease-in-out infinite; }
+.boot.ready .boot-btn { opacity: 1; transform: none; }
+@keyframes bootPulse { 50% { box-shadow: 0 0 34px color-mix(in srgb, var(--accent) 70%, transparent); } }
+.boot-note { font-size: 13px; letter-spacing: .08em; color: #b9c7ff; opacity: 0; transition: opacity .6s .3s; }
+.boot.ready .boot-note { opacity: .8; }
+[data-state="boot"] .pad, [data-state="boot"] .hint { opacity: 0; }
+
 /* ---------- dreaming (idle attract mode) ---------- */
 :where(.screen-home > *) { transition: opacity .8s ease; }
 .dreaming .screen-home > h1, .dreaming .subtitle, .dreaming .pad, .dreaming .log { opacity: 0; pointer-events: none; }

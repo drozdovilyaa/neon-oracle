@@ -81,6 +81,24 @@
     });
   }
 
+  // rising power-up sweep for connecting to the oracle
+  function powerUp() {
+    if (!ensure()) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.exponentialRampToValueAtTime(880, t + 0.9);
+    f.type = 'lowpass'; f.Q.value = 8;
+    f.frequency.setValueAtTime(300, t);
+    f.frequency.exponentialRampToValueAtTime(5000, t + 0.9);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.07, t + 0.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+    o.connect(f).connect(g).connect(sfxBus); o.start(t); o.stop(t + 1.2);
+    [76, 83, 88].forEach((m, i) => tone(mtof(m), 0.5, 'triangle', 0.04 * (1 - i * 0.2)));
+  }
+
   // glitchy failure sound
   function fail() {
     if (!ensure()) return;
@@ -238,23 +256,30 @@
   }
   if (synth) synth.onvoiceschanged = () => { chosen = pickVoice(); };
 
-  function speak(text, onEnd) {
+  // Safari drops an utterance queued right after cancel(), and can garbage-collect a live
+  // utterance (so onend never fires) — so: only cancel when needed, wait a beat, keep a reference.
+  let liveUtterance = null;
+  function speak(text, onEnd, opts = {}) {
     if (!synth || muted) { onEnd && onEnd(); return; }
-    try {
-      synth.cancel();
-      chosen = chosen || pickVoice();
-      const u = new SpeechSynthesisUtterance(text.replace(/[—–]/g, ',').replace(/\.EXE/g, ' dot exe'));
-      if (chosen) u.voice = chosen;
-      u.rate = 0.86; u.pitch = 0.5; u.volume = 1;
-      u.onend = u.onerror = () => { music.duck(false); onEnd && onEnd(); };
-      music.duck(true);
-      synth.speak(u);
-    } catch (e) { onEnd && onEnd(); }
+    const go = () => {
+      try {
+        chosen = chosen || pickVoice();
+        const u = new SpeechSynthesisUtterance(text.replace(/[—–]/g, ',').replace(/\.EXE/g, ' dot exe'));
+        if (chosen) { u.voice = chosen; u.lang = chosen.lang; }
+        u.rate = opts.rate || 0.86; u.pitch = opts.pitch || 0.55; u.volume = 1;
+        u.onend = u.onerror = () => { liveUtterance = null; music.duck(false); onEnd && onEnd(); };
+        liveUtterance = u;
+        music.duck(true);
+        synth.speak(u);
+        if (synth.paused) synth.resume();
+      } catch (e) { onEnd && onEnd(); }
+    };
+    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(go, 160); } else go();
   }
 
-  // Call from user gestures. iOS only honours touchend/click/keydown (not touchstart), so callers
-  // invoke this on every early gesture until audio is actually running and speech has been primed.
-  let speechPrimed = false, speechPriming = false, mediaEl = null;
+  // Call from a real tap/click. iOS ignores touchstart and long presses, so the app gets one
+  // tap up front (the Connect screen) and also calls this on later taps as a safety net.
+  let mediaEl = null;
   function unlock() {
     if (!ensure()) return;
     if (ctx.state !== 'running') {
@@ -277,17 +302,6 @@
         } catch (e) { /* optional */ }
       }
     }
-    if (synth && !speechPrimed && !speechPriming) {
-      speechPriming = true;
-      try {
-        const u = new SpeechSynthesisUtterance(' ');
-        u.volume = 0;
-        u.onstart = u.onend = () => { speechPrimed = true; speechPriming = false; };
-        u.onerror = () => { speechPriming = false; };
-        synth.speak(u);
-        setTimeout(() => { speechPriming = false; }, 1500);
-      } catch (e) { speechPriming = false; }
-    }
   }
 
   function setMuted(m) {
@@ -298,7 +312,7 @@
   }
 
   window.NeonAudio = {
-    unlock, tone, boom, fail, fanfare, music, speak,
+    unlock, tone, boom, fail, fanfare, powerUp, music, speak,
     stopVoice() { try { synth && synth.cancel(); } catch (e) { /* optional */ } },
     get muted() { return muted; },
     setMuted,

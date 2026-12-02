@@ -1434,6 +1434,7 @@
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
     paintSnd();
+    if (!Audio.muted) Audio.speak('Voice online.', null, { rate: 0.95 });
   });
   paintSnd();
 
@@ -1446,8 +1447,50 @@
   }, 1000);
 
   /* ------------------------------------------------------------------ */
+  /* Connect screen: one real tap unlocks audio + speech (required on iOS) */
+  /* ------------------------------------------------------------------ */
+  const boot = $('#boot');
+  const BOOT_LINES = [
+    'NEON ORACLE OS v0.1',
+    '> LOADING PROPHECY CORE ........ OK',
+    '> CALIBRATING DERMAL SCANNER ... OK',
+    `> SYNCING ${YEAR} TIMELINES ....... OK`,
+    '> AWAITING A HUMAN_',
+  ];
+  async function runBootLog() {
+    const el = $('#bootLog');
+    for (const line of BOOT_LINES) {
+      if (boot.classList.contains('gone')) return;
+      for (let i = 1; i <= line.length; i++) {
+        el.textContent = (el.textContent.replace(/[^\n]*$/, '')) + line.slice(0, i);
+        await wait(14);
+      }
+      el.textContent += '\n';
+      await wait(160);
+    }
+    boot.classList.add('ready');
+  }
+  function connect() {
+    if (boot.classList.contains('gone')) return;
+    // everything below runs synchronously inside the tap, which is what iOS needs
+    Audio.unlock();
+    Audio.powerUp();
+    Audio.speak('Welcome, seeker. Place your finger on the glass.');
+    buzz(30);
+    boot.classList.add('glitch-out');
+    setTimeout(() => boot.classList.add('gone'), 300);
+    setTimeout(() => boot.remove(), 1000);
+    setState('idle');
+    eye.close = 1; eye.blinkT = -1; eye.nextBlink = 4000; // eye opens slowly from shut
+    oracle.classList.add('startled');
+    setTimeout(() => oracle.classList.remove('startled'), 600);
+  }
+  boot.addEventListener('click', connect);
+
+  /* ------------------------------------------------------------------ */
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
+  setLids(1); // eye sleeps until connected
   buildPrint();
   setProgress(0);
   setScene('home');
@@ -1457,5 +1500,7 @@
 
   // Debug helper: ?p=<id> jumps straight to a prediction (e.g. ?p=travel, ?p=golden)
   const q = params.get('p');
+  if (q || params.get('boot') === '0') { boot.remove(); setState('idle'); setLids(0); }
+  else runBootLog();
   if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run); } }
 })();

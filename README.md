@@ -6,6 +6,7 @@ A cyberpunk fortune-telling demo. The oracle asks for your fingerprint; hold you
 
 ## Flow
 
+0. **Connect**: a short boot log, then *Connect to the Oracle*. That one tap is what lets phones play sound and speech (iOS won't start audio from a long press). The eye opens and the oracle greets you out loud.
 1. **Home**: an animated oracle eye that follows your finger, glyph rain, a neon floor grid, and a pulsing scanner pad.
    - **Dreaming**: after 12 s with no activity, the scanner and text fade out. The eye moves to the centre, grows, and lives its own life: it wanders, tracks invisible things, rolls, squints suspiciously, dozes off and jolts awake, stares, twitches, and whispers ("I SEE YOU", "COME CLOSER"…). Any touch wakes it, and it snaps to look at you.
 2. **Scan**: hold a finger on the pad for 3 seconds. The eye's pupil dilates as it reads you. The scan log shows **real readings from your touch**: contact size, pressure, tremor, local time. Let go early and you get `SIGNAL LOST`.
@@ -50,11 +51,12 @@ Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 |---|---|
 | `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock` |
 | `?legendary=1` | force the next reading to be legendary |
+| `?boot=0` | skip the Connect screen (no sound until the first tap) |
 | `?idle=<seconds>` | how long before the eye starts dreaming (default 12) |
 
 ### Device notes
 
-- **Sound on iPhone** starts when you lift your finger after the first touch, because iOS only allows audio to start on a lift or tap. So the first scan's blips may be silent, but the trance music and voice play. Audio is set to play even with the silent switch on (iOS 16.4+; older iOS uses a fallback).
+- **Sound on iPhone** is unlocked by the Connect tap. Audio plays even with the silent switch on (iOS 16.4+; older iOS uses a fallback). If sound was muted with the top-right button, tapping it back on says "Voice online".
 - **Voice** uses the phone's built-in text-to-speech, so its quality depends on the device.
 - **Vibration** works on Android only; iOS doesn't expose it.
 - **Touch size and pressure** depend on what the browser reports. When they aren't available, the log shows `PRINT MASKED` or `(EST)`.
