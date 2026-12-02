@@ -26,13 +26,7 @@ html, body {
   overscroll-behavior: none;
 }
 
-#fx, #fxgl {
-  position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0;
-  translate: calc(var(--tx, 0) * -14px) calc(var(--ty, 0) * -14px); scale: 1.05;
-}
-#fxgl { display: none; }
-body.gl #fxgl { display: block; }
-body.gl #fx { visibility: hidden; }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
 #ov { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 15; pointer-events: none; }
 
 /* ---------- overlays ---------- */
@@ -47,7 +41,6 @@ body.gl #fx { visibility: hidden; }
 .floor {
   position: fixed; left: -50%; right: -50%; bottom: 0; height: 42vh; z-index: 1;
   perspective: 300px; pointer-events: none; transition: opacity .8s;
-  translate: calc(var(--tx, 0) * -30px) 0;
   -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
   mask-image: linear-gradient(to top, #000 30%, transparent);
 }
@@ -123,7 +116,6 @@ main {
 /* ---------- oracle eye ---------- */
 .oracle {
   width: clamp(110px, 24vh, 210px); aspect-ratio: 1; filter: drop-shadow(0 0 10px var(--accent));
-  translate: calc(var(--tx, 0) * 10px) calc(var(--ty, 0) * 8px);
   transition: filter .4s, transform 1.4s ease-in, opacity 1.4s;
 }
 [data-state="scanning"] .oracle { filter: drop-shadow(0 0 16px var(--accent)) drop-shadow(0 0 30px var(--accent)); }
@@ -247,16 +239,6 @@ main {
   mask-image: linear-gradient(to bottom, transparent, #000 40%);
 }
 
-/* ---------- hold-through-trance message ---------- */
-.hold-msg {
-  position: fixed; left: 16px; right: 16px; bottom: max(44px, calc(env(safe-area-inset-bottom) + 36px)); z-index: 16;
-  text-align: center; pointer-events: none;
-  font-family: "Orbitron", sans-serif; font-weight: 700; font-size: clamp(13px, 3.8vw, 16px); letter-spacing: .14em;
-  color: var(--cyan); text-shadow: 0 0 10px var(--cyan);
-  opacity: 0; transition: opacity .5s;
-}
-body.holdphase .hold-msg { opacity: .85; animation: blinkText 1.6s steps(2) infinite; }
-.hold-msg.lost { color: var(--red); text-shadow: 0 0 12px var(--red); animation: blinkText .4s steps(2) infinite !important; opacity: 1 !important; }
 [data-state="decrypting"] .log { opacity: 0; transition: opacity .3s; }
 
 /* ---------- reveal glitch (DOM) ---------- */
@@ -272,14 +254,12 @@ body.glitching main { animation: domGlitch .5s steps(1); }
 
 /* ---------- result card ---------- */
 .card {
-  translate: calc(var(--tx, 0) * 6px) calc(var(--ty, 0) * 6px);
   position: relative; width: 100%; max-width: 540px;
   padding: 18px 18px 14px;
   text-align: left;
-  background: linear-gradient(135deg, rgba(5,1,13,.78), rgba(20,4,40,.72));
+  background: linear-gradient(135deg, rgba(5,1,13,.86), rgba(20,4,40,.82));
   border: 1px solid var(--accent);
   box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 0 30px color-mix(in srgb, var(--accent) 12%, transparent);
-  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
   clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 22px, 100% 100%, 22px 100%, 0 calc(100% - 22px));
 }
 .card::before, .card::after {
@@ -314,9 +294,6 @@ body.glitching main { animation: domGlitch .5s steps(1); }
   50% { box-shadow: 0 0 50px rgba(255, 215, 0, .7), inset 0 0 50px rgba(255, 215, 0, .25); }
 }
 .actions { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
-.btn-alt { color: var(--accent2); border-color: var(--accent2); text-shadow: 0 0 8px var(--accent2); }
-.btn-alt:hover, .btn-alt:focus-visible { background: var(--accent2); }
-.btn:disabled { opacity: .6; cursor: progress; }
 .btn {
   font-family: "Orbitron", sans-serif; font-weight: 700; font-size: clamp(14px, 4.2vw, 17px); letter-spacing: .1em;
   color: var(--accent); background: rgba(5,1,13,.6);

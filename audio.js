@@ -15,6 +15,8 @@
   function ensure() {
     if (!AC) return null;
     if (!ctx) {
+      // iOS 16.4+: play through the ringer/silent switch like a media app
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { /* optional */ }
       ctx = new AC();
       out = ctx.createGain();
       out.gain.value = muted ? 0 : 1;
@@ -250,13 +252,42 @@
     } catch (e) { onEnd && onEnd(); }
   }
 
-  // Must be called from a user gesture: wakes WebAudio and (on iOS) speech.
-  let unlocked = false;
+  // Call from user gestures. iOS only honours touchend/click/keydown (not touchstart), so callers
+  // invoke this on every early gesture until audio is actually running and speech has been primed.
+  let speechPrimed = false, speechPriming = false, mediaEl = null;
   function unlock() {
-    ensure();
-    if (unlocked || !synth) return;
-    unlocked = true;
-    try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u); } catch (e) { /* optional */ }
+    if (!ensure()) return;
+    if (ctx.state !== 'running') {
+      try { ctx.resume(); } catch (e) { /* optional */ }
+      // classic iOS unlock: start a silent buffer inside the gesture
+      try {
+        const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource();
+        src.buffer = b; src.connect(ctx.destination); src.start(0);
+      } catch (e) { /* optional */ }
+      // older iOS: a playing <audio> element switches the session to "playback" (ignores the silent switch)
+      if (!navigator.audioSession) {
+        try {
+          if (!mediaEl) {
+            mediaEl = document.createElement('audio');
+            mediaEl.setAttribute('playsinline', '');
+            mediaEl.loop = true;
+            mediaEl.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA';
+          }
+          const pr = mediaEl.play(); if (pr && pr.catch) pr.catch(() => {});
+        } catch (e) { /* optional */ }
+      }
+    }
+    if (synth && !speechPrimed && !speechPriming) {
+      speechPriming = true;
+      try {
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        u.onstart = u.onend = () => { speechPrimed = true; speechPriming = false; };
+        u.onerror = () => { speechPriming = false; };
+        synth.speak(u);
+        setTimeout(() => { speechPriming = false; }, 1500);
+      } catch (e) { speechPriming = false; }
+    }
   }
 
   function setMuted(m) {

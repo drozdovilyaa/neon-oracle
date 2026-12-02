@@ -13,12 +13,10 @@
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
-<canvas id="fxgl" aria-hidden="true"></canvas>
 <div class="floor" aria-hidden="true"><div class="floor-grid"></div></div>
 <div class="vignette" aria-hidden="true"></div>
 <div class="scanlines" aria-hidden="true"></div>
 <canvas id="ov" aria-hidden="true"></canvas>
-<p class="hold-msg" id="holdMsg" aria-live="polite">KEEP YOUR FINGER ON THE SCREEN</p>
 
 <main id="app" data-state="idle">
   <header class="hud hud-top">
@@ -96,7 +94,6 @@
         </div>
       </article>
       <div class="actions">
-        <button class="btn btn-alt" id="share" type="button">&gt; SHARE</button>
         <button class="btn" id="again" type="button">&gt; SCAN AGAIN</button>
       </div>
     </section>
@@ -108,10 +105,7 @@
   </footer>
 </main>
 
-<script src="vendor/qrcode.js"></script>
 <script src="audio.js"></script>
-<script src="post.js"></script>
-<script src="share.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

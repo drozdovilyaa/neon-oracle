@@ -14,7 +14,6 @@
   const ctx = cv.getContext('2d');
   const ov = $('#ov');          // overlay canvas: particles, shockwave, flash (above the UI)
   const octx = ov.getContext('2d');
-  const glCanvas = $('#fxgl');  // WebGL post-processed copy of #fx
   let tranceOrigin = { x: 0, y: 0 };
   const pad = $('#pad');
   const hint = $('#hint');
@@ -126,7 +125,7 @@
   const FY = () => H * 0.3; // focal Y for result scenes (card sits lower)
 
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+    DPR = Math.min(window.devicePixelRatio || 1, 1.5);
     W = window.innerWidth;
     H = window.innerHeight;
     cv.width = Math.round(W * DPR);
@@ -266,10 +265,9 @@
           ctx.globalAlpha = 1;
           // logarithmic spiral arms
           const arms = 6;
-          ctx.lineWidth = 3;
           for (let k = 0; k < arms; k++) {
             const col = k % 2 ? '#ff2bd6' : '#00f0ff';
-            ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12;
+            ctx.strokeStyle = col;
             ctx.beginPath();
             let first = true;
             for (let r = 3; r < armR; r *= 1.05) {
@@ -277,9 +275,10 @@
               const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
               if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
             }
-            ctx.stroke();
+            // cheap glow: wide translucent stroke under a thin bright one (no shadowBlur)
+            ctx.globalAlpha = 0.25; ctx.lineWidth = 10; ctx.stroke();
+            ctx.globalAlpha = 1; ctx.lineWidth = 3; ctx.stroke();
           }
-          ctx.shadowBlur = 0;
           // breathing core
           const pulse = 0.5 + 0.5 * Math.sin(e * 0.0035);
           const R = (26 + pulse * 26) * (0.3 + 0.7 * grow);
@@ -766,10 +765,7 @@
   }
 
   const params = new URLSearchParams(location.search);
-  const HOLD_THROUGH = params.get('hold') !== '0'; // keep finger down through the trance
-  const GRACE_MS = 1600;                           // time allowed to re-touch before the vision breaks
   const Audio = window.NeonAudio;
-  const Post = window.NeonPost;
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* optional */ } };
   const beep = (f, d, type, v) => Audio.tone(f, d, type, v);
 
@@ -778,9 +774,12 @@
   /* ------------------------------------------------------------------ */
   let fxList = [];
   const addFx = (f) => fxList.push(f);
+  let ovDirty = false;
   function drawOverlay(dt, t) {
+    if (!fxList.length && !ovDirty) return; // nothing to draw: skip the full-screen clear
     octx.setTransform(DPR, 0, 0, DPR, 0, 0);
     octx.clearRect(0, 0, W, H);
+    ovDirty = fxList.length > 0;
     fxList = fxList.filter((f) => {
       octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over'; octx.shadowBlur = 0;
       return f.step(dt, t) !== false;
@@ -854,26 +853,6 @@
     });
   }
 
-  // glowing ring under every finger on the glass while the oracle needs contact
-  const pointers = new Map();
-  addFx({
-    step(dt, t) {
-      const st = app.dataset.state;
-      if (st !== 'decrypting' && st !== 'trance') return true;
-      const col = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#00f0ff';
-      for (const p of pointers.values()) {
-        const r = 38 + Math.sin(t * 0.006) * 6;
-        octx.globalCompositeOperation = 'lighter';
-        octx.strokeStyle = col; octx.lineWidth = 2; octx.globalAlpha = 0.9;
-        octx.beginPath(); octx.arc(p.x, p.y, r, 0, TAU); octx.stroke();
-        octx.lineWidth = 3; octx.globalAlpha = 0.7;
-        octx.beginPath(); octx.arc(p.x, p.y, r + 12, t * 0.004, t * 0.004 + 1.2); octx.stroke();
-        octx.beginPath(); octx.arc(p.x, p.y, r + 12, t * 0.004 + Math.PI, t * 0.004 + Math.PI + 1.2); octx.stroke();
-      }
-      return true;
-    },
-  });
-
   function glitchDom() {
     document.body.classList.remove('glitching');
     void document.body.offsetWidth;
@@ -882,38 +861,18 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Render loop: scene -> WebGL post -> overlay; perf guard; parallax   */
+  /* Render loop (capped at ~60 fps so 120 Hz phones don't do double work) */
   /* ------------------------------------------------------------------ */
-  let postOn = false;
-  if (params.get('fx') !== '0' && Post && Post.init(cv, glCanvas)) {
-    postOn = true;
-    document.body.classList.add('gl');
-  }
-  let slowFrames = 0, bootT = 0;
-  let tx = 0, ty = 0, ttx = 0, tty = 0;
-
   let last = performance.now();
   function frame(t) {
-    const dt = Math.min(50, t - last);
+    requestAnimationFrame(frame);
+    const elapsed = t - last;
+    if (elapsed < 15) return;
+    const dt = Math.min(50, elapsed);
     last = t;
-    if (!bootT) bootT = t;
     reset();
     scene.draw(dt, t);
-    if (postOn) {
-      Post.render(t, dt);
-      // drop the post-processing if the device can't keep up (~<30 fps for 2s)
-      if (t - bootT > 2500) {
-        slowFrames = dt > 34 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
-        if (slowFrames > 60) { postOn = false; Post.disable(); document.body.classList.remove('gl'); }
-      }
-    }
     drawOverlay(dt, t);
-    holdCheck(dt);
-    // parallax smoothing
-    tx += (ttx - tx) * 0.08; ty += (tty - ty) * 0.08;
-    document.documentElement.style.setProperty('--tx', tx.toFixed(3));
-    document.documentElement.style.setProperty('--ty', ty.toFixed(3));
-    requestAnimationFrame(frame);
   }
 
   /* ------------------------------------------------------------------ */
@@ -1054,15 +1013,12 @@
   const root = document.documentElement.style;
   const screenResult = $('.screen-result');
   const card = $('.card');
-  const holdMsg = $('#holdMsg');
-  const shareBtn = $('#share');
   let holdStart = 0, holdRaf = 0, logIdx = 0, lastTick = 0, abortTimer = 0;
-  let current = null, cardBlob = null;
+  let current = null;
 
   const setState = (s) => {
     app.dataset.state = s;
     document.body.classList.toggle('result', s === 'result' || s === 'trance');
-    document.body.classList.toggle('holdphase', HOLD_THROUGH && (s === 'decrypting' || s === 'trance'));
   };
   const setStatus = (s) => { statusEl.textContent = s; };
 
@@ -1164,7 +1120,6 @@
     oracle.classList.add('charged');
     setPupil(16, 26);
     beep(1760, 0.3, 'triangle', 0.05);
-    Post.pulseGlitch(0.35);
     await wait(550);
     if (my !== run) return;
     await trance(my, eye);
@@ -1195,7 +1150,6 @@
     Audio.boom();
     if (pred.legendary) setTimeout(() => Audio.fanfare(), 250);
     Audio.music.setMode('result');
-    Post.pulseGlitch(1);
     glitchDom();
     buzz(pred.legendary ? [80, 40, 80, 40, 300] : [80, 40, 200]);
     showResult(pred, my);
@@ -1205,7 +1159,6 @@
   function showResult(pred, my = run) {
     const a = current && current.pred === pred ? current.reading : analyze();
     current = { pred, reading: a };
-    cardBlob = null;
     root.setProperty('--accent', pred.accent);
     root.setProperty('--accent2', pred.accent2);
     setScene(pred.scene);
@@ -1237,23 +1190,9 @@
           screenResult.classList.add('done');
           $('#pTags').textContent = a.tags.join(' · ');
           $('#pStat').textContent = `PROBABILITY ${a.prob}%  //  SECTOR ${pred.sector}`;
-          prepareCard(my);
         });
       });
     }, REVEAL_DELAY_MS);
-  }
-
-  // Render the share image ahead of time so the Share tap can call the share sheet instantly.
-  function prepareCard(my) {
-    const { pred, reading: a, code } = current;
-    cardBlob = window.NeonShare.makeCard({
-      title: pred.title, text: pred.text, year: YEAR, code, legendary: !!pred.legendary,
-      accent: pred.accent, accent2: pred.accent2,
-      footer: `${a.tags.join(' · ')}  //  ${a.prob}%`,
-      url: location.origin + location.pathname,
-      snapshot: cv,
-    }).catch((e) => { console.warn(e); return null; });
-    return cardBlob;
   }
 
   function goHome(message) {
@@ -1272,7 +1211,6 @@
     setProgress(0);
     setPupil(5, 19);
     log.textContent = '';
-    setLost(false);
     if (message) {
       setStatus('CONNECTION LOST');
       hint.classList.add('error');
@@ -1291,47 +1229,9 @@
     }
   }
 
-  /* --- the finger must stay on the glass through the trance --- */
-  let lostFor = 0, lostShown = false;
-  function setLost(on) {
-    if (on === lostShown) return;
-    lostShown = on;
-    holdMsg.classList.toggle('lost', on);
-    holdMsg.textContent = on ? 'TOUCH THE SCREEN TO RECONNECT' : 'KEEP YOUR FINGER ON THE SCREEN';
-    if (on) { beep(220, 0.15, 'sawtooth', 0.03); buzz(30); }
-  }
-  function holdCheck(dt) {
-    const st = app.dataset.state;
-    if (!HOLD_THROUGH || (st !== 'decrypting' && st !== 'trance')) { lostFor = 0; return; }
-    if (pointers.size > 0 || keyHeld) { lostFor = 0; setLost(false); return; }
-    setLost(true);
-    lostFor += dt;
-    if (lostFor > GRACE_MS) breakConnection();
-  }
-  function breakConnection() {
-    lostFor = 0;
-    Audio.music.stop(0.3);
-    Audio.fail();
-    Post.pulseGlitch(1);
-    glitchDom();
-    buzz([60, 40, 60]);
-    goHome('CONNECTION BROKEN — THE VISION FADED');
-  }
-
   /* ------------------------------------------------------------------ */
   /* Input                                                               */
   /* ------------------------------------------------------------------ */
-  let tiltAsked = false;
-  function requestTilt() {
-    if (tiltAsked) return;
-    tiltAsked = true;
-    try {
-      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        DeviceOrientationEvent.requestPermission().catch(() => {});
-      }
-    } catch (e) { /* optional */ }
-  }
-
   pad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     Audio.unlock();
@@ -1342,17 +1242,7 @@
   pad.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // track every finger on the glass (for the hold-through-trance ritual)
-  window.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-  });
-  const lift = (e) => pointers.delete(e.pointerId);
-  window.addEventListener('pointerup', lift);
-  window.addEventListener('pointercancel', lift);
   window.addEventListener('pointermove', (e) => {
-    const p = pointers.get(e.pointerId);
-    if (p) { p.x = e.clientX; p.y = e.clientY; }
     // tremor + pressure while scanning
     if (reading && app.dataset.state === 'scanning' && e.pointerId === reading.id) {
       reading.tremor = Math.max(reading.tremor, Math.hypot(e.clientX - reading.x0, e.clientY - reading.y0));
@@ -1361,69 +1251,35 @@
       if (e.height > reading.h) reading.h = e.height;
     }
     if (app.dataset.state === 'idle' || app.dataset.state === 'scanning') lookAt(e.clientX, e.clientY);
-    if (e.pointerType === 'mouse') { ttx = (e.clientX / W - 0.5) * 1.2; tty = (e.clientY / H - 0.5) * 1.2; }
   });
 
   // keyboard: hold Space / Enter on the scanner
   let keyHeld = false;
   window.addEventListener('keydown', (e) => {
     if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
-      if (app.dataset.state === 'idle' && document.activeElement !== shareBtn && document.activeElement !== $('#again')) {
+      if (app.dataset.state === 'idle' && document.activeElement !== $('#again')) {
         e.preventDefault(); keyHeld = true; Audio.unlock(); startScan(null);
-      } else if (app.dataset.state === 'decrypting' || app.dataset.state === 'trance') {
-        keyHeld = true;
       }
     }
   });
   window.addEventListener('keyup', (e) => {
     if ((e.code === 'Space' || e.code === 'Enter') && keyHeld) { keyHeld = false; abortScan(); }
   });
-  window.addEventListener('blur', () => { pointers.clear(); keyHeld = false; abortScan(); });
+  window.addEventListener('blur', () => { keyHeld = false; abortScan(); });
 
-  // device tilt parallax (Android: automatic; iOS: after a permission tap)
-  let base = null;
-  window.addEventListener('deviceorientation', (e) => {
-    if (e.gamma == null || e.beta == null) return;
-    if (!base) base = { g: e.gamma, b: e.beta };
-    base.g += (e.gamma - base.g) * 0.01; // slowly re-centre to however the phone is held
-    base.b += (e.beta - base.b) * 0.01;
-    const clamp = (v) => Math.max(-1, Math.min(1, v));
-    ttx = clamp((e.gamma - base.g) / 18);
-    tty = clamp((e.beta - base.b) / 18);
-  });
+  // iOS only lets audio/speech start from touchend/click (not touchstart), so unlock on every early gesture
+  ['touchend', 'pointerup', 'click', 'keydown'].forEach((ev) => window.addEventListener(ev, () => Audio.unlock(), { capture: true, passive: true }));
 
   $('#again').addEventListener('click', () => {
-    requestTilt();
     Audio.unlock();
     goHome();
     beep(660, 0.06, 'square', 0.02);
-  });
-
-  shareBtn.addEventListener('click', async () => {
-    requestTilt();
-    if (shareBtn.disabled) return;
-    shareBtn.disabled = true;
-    const label = shareBtn.textContent;
-    shareBtn.textContent = '> RENDERING…';
-    try {
-      const blob = await (cardBlob || prepareCard(run));
-      if (!blob) throw new Error('render failed');
-      const pred = current.pred;
-      const res = await window.NeonShare.share(blob, `neon-oracle-${YEAR}-${pred.id}.png`, 'Neon Oracle', `The Neon Oracle has spoken. My ${YEAR}: ${pred.title}`);
-      shareBtn.textContent = res === 'downloaded' ? '> SAVED' : res === 'shared' ? '> SENT' : label;
-    } catch (e) {
-      console.warn(e);
-      shareBtn.textContent = '> RETRY';
-    }
-    shareBtn.disabled = false;
-    setTimeout(() => { shareBtn.textContent = label; }, 2500);
   });
 
   // sound toggle
   const sndBtn = $('#snd');
   const paintSnd = () => { sndBtn.textContent = Audio.muted ? 'SOUND OFF' : 'SOUND ON'; sndBtn.setAttribute('aria-pressed', String(!Audio.muted)); };
   sndBtn.addEventListener('click', () => {
-    requestTilt();
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
     paintSnd();
