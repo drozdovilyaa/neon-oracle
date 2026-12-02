@@ -7,6 +7,7 @@ A cyberpunk fortune-telling demo. The oracle asks for your fingerprint; hold you
 ## Flow
 
 1. **Home**: an animated oracle eye that follows your finger, glyph rain, a neon floor grid, and a pulsing scanner pad.
+   - **Dreaming**: after 12 s with no activity, the scanner and text fade out. The eye moves to the centre, grows, and lives its own life: it wanders, tracks invisible things, rolls, squints suspiciously, dozes off and jolts awake, stares, twitches, and whispers ("I SEE YOU", "COME CLOSER"…). Any touch wakes it, and it snaps to look at you.
 2. **Scan**: hold a finger on the pad for 3 seconds. The eye's pupil dilates as it reads you. The scan log shows **real readings from your touch**: contact size, pressure, tremor, local time. Let go early and you get `SIGNAL LOST`.
 3. **Absorption**: the eye locks on, and your fingerprint dissolves into particles that stream into it.
 4. **Trance**: the iris opens into a hypnotic spiral with synthwave music and fading mantra lines. You can lift your finger once the scan is done.
@@ -49,6 +50,7 @@ Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 |---|---|
 | `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock` |
 | `?legendary=1` | force the next reading to be legendary |
+| `?idle=<seconds>` | how long before the eye starts dreaming (default 12) |
 
 ### Device notes
 
