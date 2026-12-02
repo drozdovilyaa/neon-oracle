@@ -249,7 +249,7 @@
           const k = Math.min(1, e / 2600), ease = k * k * (3 - 2 * k);
           const grow = Math.min(1, e / 1600);
           const cx = tranceOrigin.x + (W / 2 - tranceOrigin.x) * ease;
-          const cy = tranceOrigin.y + (H * 0.4 - tranceOrigin.y) * ease;
+          const cy = tranceOrigin.y + (H * 0.34 - tranceOrigin.y) * ease;
           const maxR = Math.hypot(W, H) * 0.6;
           const armR = Math.max(8, maxR * grow * grow);
           const spin = e * 0.0009 + e * e * 0.00000005; // slowly accelerating
@@ -894,6 +894,7 @@
     scene.draw(dt, t);
     drawOverlay(dt, t);
     eyeLife(dt);
+    Girl.update(dt, t);
   }
 
   /* ------------------------------------------------------------------ */
@@ -927,109 +928,41 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Oracle eye                                                          */
+  /* Nova — the hologram girl (girl.js); idle "dreaming" when untouched  */
   /* ------------------------------------------------------------------ */
-  const oracle = $('.oracle');
-  const iris = $('#iris');
-  const pupil = $('.pupil');
-  function setPupil(rx, ry) { pupil.setAttribute('rx', rx.toFixed(2)); pupil.setAttribute('ry', ry.toFixed(2)); }
-  function eyeCenter() {
-    const b = iris.ownerSVGElement.getBoundingClientRect();
-    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
-  }
-  function lookAt(x, y) {
-    const c = eyeCenter();
-    const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy) || 1, m = Math.min(14, d / 20);
-    iris.style.transform = `translate(${(dx / d) * m}px, ${(dy / d) * m * 0.6}px)`;
-  }
-
-  /* ------------------------------------------------------------------ */
-  /* Eye life: natural blinking, and a "dreaming" attract mode when idle  */
-  /* ------------------------------------------------------------------ */
+  const Girl = window.HoloGirl;
+  const holo = $('#holo');
   const IDLE_MS = (parseFloat(new URLSearchParams(location.search).get('idle')) || 5) * 1000; // back to dreaming after this long without any action
-  const lidTop = $('#lidTop'), lidBot = $('#lidBot');
   const whisperEl = $('#whisper');
-  const eye = { lx: 0, ly: 0, tx: 0, ty: 0, speed: 2, pup: 1, pupT: 1, close: 0, closeT: 0, blinkT: -1, nextBlink: 2500, mode: null, modeT: 0, dur: 0, sub: 0, idle: 0, nextWhisper: 2500, snapped: false };
+  let whisperTimer = 0, idleT = 0, lastLookT = 0;
 
-  function setLids(c) { // 0 = open, 1 = shut; upper lid drops further than the lower one rises
-    lidTop.setAttribute('height', (62 + 38 * c).toFixed(1));
-    const y = 138 - 38 * c;
-    lidBot.setAttribute('y', y.toFixed(1));
-    lidBot.setAttribute('height', (200 - y).toFixed(1));
-  }
-
-  const WHISPERS = ['I SEE YOU', 'WHO IS NEXT…', 'YOUR FUTURE IS WAITING', 'COME CLOSER', `${YEAR} IS ALREADY WRITTEN`, 'THE TIMELINES ARE RESTLESS', 'I KNOW WHAT YOU WANT TO ASK', 'TOUCH THE GLASS'];
-  let whisperTimer = 0;
   function whisper(text) {
     clearTimeout(whisperTimer);
     whisperEl.textContent = text;
     whisperEl.style.top = `${hint.offsetTop - 6}px`; // speaks where the wake hint sits (hint hides meanwhile)
     whisperEl.classList.add('show');
     app.classList.add('whispering');
+    Girl.say(Math.min(2200, 300 + text.length * 70)); // her lips move with the words
     whisperTimer = setTimeout(() => { whisperEl.classList.remove('show'); app.classList.remove('whispering'); }, 2600);
   }
+  Girl.init(holo, { onWhisper: (t) => { if (app.classList.contains('dreaming')) whisper(t); } });
+  Audio.onSpeech = (on) => Girl.talk(on);
+  Audio.onWord = () => Girl.wordPulse();
 
-  // each behaviour steers look target (tx,ty in -1..1), pupil size and lid closure
-  const BEHAVIOURS = {
-    wander: { w: 3, dur: [3000, 6000], update(e, dt) {
-      e.sub -= dt;
-      if (e.sub <= 0) { e.sub = rand(350, 1200); e.tx = rand(-1, 1); e.ty = rand(-1, 1); e.pupT = rand(0.8, 1.4); }
-      e.speed = 3; e.closeT = 0;
-    } },
-    track: { w: 2, dur: [3500, 5500], update(e) { // follows something invisible drifting past
-      const a = e.modeT * 0.0016;
-      e.tx = Math.sin(a * 1.3) * 0.95; e.ty = Math.sin(a * 2.1) * 0.6; e.speed = 1.4; e.pupT = 1.25; e.closeT = 0.1;
-    } },
-    roll: { w: 1, dur: [1600, 2400], update(e) {
-      const a = e.modeT * 0.006;
-      e.tx = Math.cos(a); e.ty = Math.sin(a); e.speed = 4; e.pupT = 1; e.closeT = 0;
-    } },
-    drowsy: { w: 1, dur: [4200, 5200], start(e) { e.snapped = false; }, update(e) {
-      const k = e.modeT / e.dur;
-      if (k < 0.72) { e.closeT = 0.88 * Math.min(1, k / 0.55); e.pupT = 0.65; e.ty = 0.45; e.tx *= 0.98; e.speed = 0.8; e.blinkT = -1; e.nextBlink = 3000; }
-      else if (!e.snapped) {
-        e.snapped = true;
-        e.close = 0; e.closeT = 0; e.pup = 2.6; e.pupT = 1.8; e.tx = rand(-0.3, 0.3); e.ty = -0.2; e.speed = 10;
-        oracle.classList.add('startled'); setTimeout(() => oracle.classList.remove('startled'), 500);
-        glitchDom();
-        whisper('WHO IS THERE?');
-      }
-    } },
-    stare: { w: 1.5, dur: [2600, 3600], start() { whisper(Math.random() < 0.5 ? 'I SEE YOU' : 'COME CLOSER'); }, update(e) {
-      e.tx = 0; e.ty = 0; e.speed = 3; e.closeT = 0; e.pupT = 1.7 + Math.sin(e.modeT * 0.004) * 0.9;
-    } },
-    suspicious: { w: 1.5, dur: [3000, 4200], update(e) {
-      e.closeT = 0.55; e.pupT = 0.55; e.tx = Math.sin(e.modeT * 0.0013) * 0.95; e.ty = 0.05; e.speed = 1.2;
-    } },
-    twitch: { w: 0.7, dur: [500, 900], start() { glitchDom(); }, update(e, dt) {
-      e.sub -= dt;
-      if (e.sub <= 0) { e.sub = rand(50, 130); e.tx = rand(-1, 1); e.ty = rand(-1, 1); e.pupT = rand(0.5, 2.2); }
-      e.speed = 12; e.closeT = 0;
-    } },
-  };
-  const BEHAVIOUR_KEYS = Object.keys(BEHAVIOURS);
-  function nextBehaviour() {
-    const total = BEHAVIOUR_KEYS.reduce((a, k) => a + (k === eye.mode ? 0 : BEHAVIOURS[k].w), 0);
-    let r = Math.random() * total, key = BEHAVIOUR_KEYS[0];
-    for (const k of BEHAVIOUR_KEYS) { if (k === eye.mode) continue; r -= BEHAVIOURS[k].w; if (r <= 0) { key = k; break; } }
-    const b = BEHAVIOURS[key];
-    eye.mode = key; eye.modeT = 0; eye.sub = 0; eye.dur = rand(b.dur[0], b.dur[1]);
-    if (b.start) b.start(eye);
-  }
+  const placeGirl = (pos) => { holo.dataset.pos = pos; };
+  const eyeCenter = () => Girl.faceCenter();
 
   function startDreaming() {
-    const c = eyeCenter(), st = $('.stage').getBoundingClientRect();
-    document.documentElement.style.setProperty('--dreamY', `${(st.top + st.height * 0.44 - c.y).toFixed(1)}px`);
     app.classList.add('dreaming');
-    hint.textContent = 'SWIPE TO WAKE THE ORACLE';
+    placeGirl('dream');
+    Girl.setMode('dream');
+    hint.textContent = 'SWIPE TO WAKE NOVA';
     setStatus('DREAMING');
     if (scene && 'intensity' in scene) scene.intensity = 0.45;
-    eye.nextWhisper = 3500;
-    nextBehaviour();
   }
 
   function wake(x, y) {
-    eye.idle = 0;
+    idleT = 0;
     if (!app.classList.contains('dreaming')) return;
     app.classList.remove('dreaming');
     clearTimeout(whisperTimer);
@@ -1039,45 +972,21 @@
     hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
     setStatus('STANDBY');
     if (scene && 'intensity' in scene) scene.intensity = 1;
-    // startle: lids snap open, pupil pinches then relaxes, looks at whoever touched
-    eye.mode = null; eye.close = 0; eye.closeT = 0; eye.pup = 0.35; eye.pupT = 1;
-    setLids(0);
-    oracle.classList.add('startled');
-    setTimeout(() => oracle.classList.remove('startled'), 500);
-    if (x != null) lookAt(x, y);
+    placeGirl('awake');
+    Girl.setMode('awake');
+    Girl.startle();
+    if (x != null) { Girl.lookAtScreen(x, y); lastLookT = performance.now(); }
   }
 
   function eyeLife(dt) {
-    if (app.dataset.state !== 'idle') { eye.idle = 0; return; }
-    const dreaming = app.classList.contains('dreaming');
-    if (!dreaming) {
-      eye.idle += dt;
-      if (eye.idle > IDLE_MS) startDreaming();
-    } else {
-      eye.modeT += dt;
-      if (!eye.mode || eye.modeT > eye.dur) nextBehaviour();
-      BEHAVIOURS[eye.mode].update(eye, dt);
-      eye.nextWhisper -= dt;
-      if (eye.nextWhisper <= 0) { eye.nextWhisper = rand(6000, 10000); if (eye.mode !== 'drowsy') whisper(pick(WHISPERS)); }
-      const k = 1 - Math.exp(-dt * eye.speed / 100);
-      eye.lx += (eye.tx - eye.lx) * k; eye.ly += (eye.ty - eye.ly) * k;
-      iris.style.transform = `translate(${(eye.lx * 16).toFixed(2)}px, ${(eye.ly * 9).toFixed(2)}px)`;
+    const st = app.dataset.state;
+    if (st !== 'idle') { idleT = 0; return; }
+    if (!app.classList.contains('dreaming')) {
+      idleT += dt;
+      if (idleT > IDLE_MS) startDreaming();
+      // after looking at your finger for a moment, she returns to eye contact
+      if (performance.now() - lastLookT > 1400) Girl.lookAtScreen(null);
     }
-    // pupil + lids ease towards their targets (also after waking)
-    eye.pup += (eye.pupT - eye.pup) * (1 - Math.exp(-dt / 160));
-    eye.close += ((dreaming ? eye.closeT : 0) - eye.close) * (1 - Math.exp(-dt / 220));
-    setPupil(5 * eye.pup, 19 * Math.min(1.3, 0.8 + 0.2 * eye.pup));
-    // natural blinks: ~200 ms, every 2.5–7 s (and the odd double blink)
-    let blink = 0;
-    if (eye.blinkT >= 0) {
-      eye.blinkT += dt;
-      blink = Math.sin(Math.PI * Math.min(1, eye.blinkT / 200));
-      if (eye.blinkT >= 200) { eye.blinkT = -1; eye.nextBlink = Math.random() < 0.15 ? 180 : rand(2500, 7000); }
-    } else {
-      eye.nextBlink -= dt;
-      if (eye.nextBlink <= 0) eye.blinkT = 0;
-    }
-    setLids(Math.max(eye.close, blink));
   }
 
   /* ------------------------------------------------------------------ */
@@ -1165,7 +1074,7 @@
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0; // bumps on every new reading / reset, cancels stale timers
-  const TRANCE_LINES = ['LOOK INTO THE LIGHT', 'LET YOUR TIMELINE UNFOLD', `THE ORACLE SEES ${YEAR}`];
+  const TRANCE_LINES = ['LOOK INTO MY EYES', 'LET YOUR TIMELINE UNFOLD', `I SEE ${YEAR}`];
   const LINE_MS = 1500, LINE_FADE_MS = 700, REVEAL_DELAY_MS = 2200;
 
   const root = document.documentElement.style;
@@ -1200,7 +1109,7 @@
       ? { w: e.width || 0, h: e.height || 0, pressures: [e.pressure || 0], type: e.pointerType || 'mouse', x0: e.clientX, y0: e.clientY, tremor: 0, id: e.pointerId }
       : { w: 0, h: 0, pressures: [0], type: 'keyboard', x0: 0, y0: 0, tremor: 0, id: -1 };
     hint.classList.remove('error');
-    setLids(0);
+    Girl.setMode('scan');
     setState('scanning');
     setStatus('SCANNING');
     log.textContent = '';
@@ -1216,7 +1125,7 @@
     if (app.dataset.state !== 'scanning') return;
     const p = Math.max(0, Math.min(1, (n - holdStart) / HOLD_MS));
     setProgress(p);
-    setPupil(5 + p * 10, 19 + p * 5); // pupil dilates as it reads you
+    Girl.setScanProgress(p); // her pupils dilate as she reads you
     hint.textContent = `SCANNING ${String(Math.floor(p * 100)).padStart(2, '0')}%  HOLD STILL`;
     if (scene && 'intensity' in scene) scene.intensity = 1 + p * 5;
     const want = Math.floor(p * LOG_LINES.length);
@@ -1237,12 +1146,14 @@
     pushLog('> ERR: CONTACT INTERRUPTED');
     Audio.fail();
     buzz([40, 40, 40]);
+    Girl.setMode('awake');
+    Girl.glitch();
     if (scene && 'intensity' in scene) scene.intensity = 1;
     const from = parseFloat(scanRect.getAttribute('height')) / 120;
     const t0 = performance.now();
     (function back(n) {
       const q = Math.min(1, (n - t0) / 400);
-      if (app.dataset.state === 'idle') { setProgress(from * (1 - q)); setPupil(5 + from * (1 - q) * 10, 19 + from * (1 - q) * 5); }
+      if (app.dataset.state === 'idle') setProgress(from * (1 - q));
       if (q < 1) requestAnimationFrame(back);
     })(t0);
     abortTimer = setTimeout(() => {
@@ -1267,8 +1178,7 @@
     current = { pred: choose(a.seed, forced), reading: a };
     if (scene && 'intensity' in scene) scene.intensity = 8;
     // the eye locks on (slit pupil), the print streams into it
-    oracle.classList.add('locked');
-    setPupil(3, 23);
+    Girl.setMode('absorb');
     const eye = eyeCenter();
     printEl.classList.add('dissolved');
     const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#00f0ff';
@@ -1276,8 +1186,8 @@
     scramble(hint, 'DECRYPTING YOUR TIMELINE', 900);
     await wait(dur);
     if (my !== run) return;
-    oracle.classList.add('charged');
-    setPupil(16, 26);
+    Girl.glitch();
+    Girl.setGlow(1);
     beep(1760, 0.3, 'triangle', 0.05);
     await wait(550);
     if (my !== run) return;
@@ -1292,6 +1202,8 @@
     tranceOrigin = origin;
     setScene('trance');
     setState('trance');
+    placeGirl('trance');
+    Girl.setMode('trance');
     setStatus('TRANCE');
     Audio.music.start('trance');
     await wait(700);
@@ -1299,6 +1211,7 @@
       if (my !== run) return;
       el.textContent = line;
       el.classList.remove('out');
+      Audio.speak(line.toLowerCase(), null, { rate: 0.78 });
       await wait(LINE_MS);
       el.classList.add('out');
       await wait(LINE_FADE_MS);
@@ -1322,6 +1235,9 @@
     root.setProperty('--accent2', pred.accent2);
     setScene(pred.scene);
     setState('result');
+    placeGirl('result');
+    Girl.setMode('result');
+    Girl.setLook(pred.legendary ? 'legendary' : pred.id);
     setStatus(`SECTOR ${pred.sector}`);
     const idx = ALL.indexOf(pred) + 1;
     current.code = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
@@ -1361,15 +1277,16 @@
     Audio.music.stop();
     screenResult.classList.remove('reveal', 'done');
     card.classList.remove('legendary', 'done');
-    oracle.classList.remove('locked', 'charged');
+    Girl.setLook(null);
+    Girl.setMode('awake');
+    placeGirl('awake');
     printEl.classList.remove('dissolved');
     root.removeProperty('--accent');
     root.removeProperty('--accent2');
     setScene('home');
     setState('idle');
     setProgress(0);
-    setPupil(5, 19);
-    eye.pup = 1; eye.pupT = 1; eye.idle = 0;
+    idleT = 0;
     log.textContent = '';
     if (message) {
       setStatus('CONNECTION LOST');
@@ -1409,7 +1326,7 @@
   // lifts, so the greeting is spoken at the end of the waking gesture.
   let lastMove = null, swipe = null, greeted = false;
   window.addEventListener('pointerdown', (e) => {
-    eye.idle = 0;
+    idleT = 0;
     if (app.classList.contains('dreaming')) {
       swipe = { id: e.pointerId, x0: e.clientX, y0: e.clientY, woke: false, trail: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
       swipeTrail(swipe);
@@ -1422,23 +1339,24 @@
     if (!s.woke && Math.hypot(e.clientX - s.x0, e.clientY - s.y0) < 12) { wake(e.clientX, e.clientY); s.woke = true; } // tap fallback
     if (s.woke) greet();
   }, { capture: true });
-  window.addEventListener('keydown', () => { if (app.classList.contains('dreaming')) { wake(); greet(); } else eye.idle = 0; }, { capture: true });
+  window.addEventListener('keydown', () => { if (app.classList.contains('dreaming')) { wake(); greet(); } else idleT = 0; }, { capture: true });
   function greet() {
     Audio.unlock();
     if (greeted) return;
     greeted = true;
     Audio.powerUp();
-    Audio.speak('Welcome, seeker. Place your finger on the glass.');
+    Audio.speak("Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future.", null, { pitch: 1.15, rate: 0.95 });
+    requestTilt();
   }
   window.addEventListener('pointermove', (e) => {
     if (swipe && e.pointerId === swipe.id) {
       swipe.trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
       if (!swipe.woke && Math.hypot(e.clientX - swipe.x0, e.clientY - swipe.y0) > 45) { swipe.woke = true; wake(e.clientX, e.clientY); buzz(15); }
     }
-    if (e.pointerType !== 'mouse' || e.buttons) eye.idle = 0;
+    if (e.pointerType !== 'mouse' || e.buttons) idleT = 0;
     // mouse: a real nudge wakes it / keeps it awake
     if (e.pointerType === 'mouse') {
-      if (lastMove && Math.hypot(e.clientX - lastMove.x, e.clientY - lastMove.y) > 6) { eye.idle = 0; wake(e.clientX, e.clientY); }
+      if (lastMove && Math.hypot(e.clientX - lastMove.x, e.clientY - lastMove.y) > 6) { idleT = 0; wake(e.clientX, e.clientY); }
       lastMove = { x: e.clientX, y: e.clientY };
     }
     // tremor + pressure while scanning
@@ -1448,7 +1366,8 @@
       if (e.width > reading.w) reading.w = e.width;
       if (e.height > reading.h) reading.h = e.height;
     }
-    if ((app.dataset.state === 'idle' && !app.classList.contains('dreaming')) || app.dataset.state === 'scanning') lookAt(e.clientX, e.clientY);
+    if (app.dataset.state === 'idle' && !app.classList.contains('dreaming') && (e.pointerType !== 'mouse' || e.buttons)) { Girl.lookAtScreen(e.clientX, e.clientY); lastLookT = performance.now(); }
+    if (e.pointerType === 'mouse') Girl.setTilt((e.clientX / W - 0.5) * 1.4, (e.clientY / H - 0.5) * 1.0);
   });
 
   // keyboard: hold Space / Enter on the scanner
@@ -1464,6 +1383,24 @@
     if ((e.code === 'Space' || e.code === 'Enter') && keyHeld) { keyHeld = false; abortScan(); }
   });
   window.addEventListener('blur', () => { keyHeld = false; abortScan(); });
+
+  // device tilt: she turns with the phone but her eyes stay on you
+  let tiltAsked = false, base = null;
+  function requestTilt() {
+    if (tiltAsked) return;
+    tiltAsked = true;
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') DeviceOrientationEvent.requestPermission().catch(() => {});
+    } catch (e) { /* optional */ }
+  }
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.gamma == null || e.beta == null) return;
+    if (!base) base = { g: e.gamma, b: e.beta };
+    base.g += (e.gamma - base.g) * 0.01; // slowly re-centre to however the phone is held
+    base.b += (e.beta - base.b) * 0.01;
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    Girl.setTilt(clamp((e.gamma - base.g) / 15), clamp((e.beta - base.b) / 15));
+  });
 
   // iOS only lets audio/speech start from touchend/click (not touchstart), so unlock on every early gesture
   ['touchend', 'pointerup', 'click', 'keydown'].forEach((ev) => window.addEventListener(ev, () => Audio.unlock(), { capture: true, passive: true }));

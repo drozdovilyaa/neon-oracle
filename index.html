@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#05010d">
 <meta name="description" content="Neon Oracle — place your finger on the scanner and receive your prediction for the year ahead.">
-<title>Neon Oracle</title>
+<title>Neon Oracle: Nova</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
@@ -13,6 +13,7 @@
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
+<div id="holo" data-pos="dream" aria-hidden="true"></div>
 <div class="floor" aria-hidden="true"><div class="floor-grid"></div></div>
 <div class="vignette" aria-hidden="true"></div>
 <div class="scanlines" aria-hidden="true"></div>
@@ -20,7 +21,7 @@
 
 <main id="app" data-state="idle">
   <header class="hud hud-top">
-    <span>NODE://ORACLE-7</span>
+    <span>NODE://NOVA-7</span>
     <span class="hud-right">
       <button class="hud-btn" id="snd" type="button" aria-pressed="true">SOUND ON</button>
       <span id="clock">--</span>
@@ -30,36 +31,8 @@
   <div class="stage">
     <!-- HOME / SCAN -->
     <section class="screen screen-home">
-      <div class="oracle" aria-hidden="true">
-        <svg viewBox="0 0 200 200" class="oracle-svg">
-          <defs>
-            <radialGradient id="irisGrad" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="#ffffff"/>
-              <stop offset="25%" stop-color="var(--accent)"/>
-              <stop offset="100%" stop-color="#2a0845"/>
-            </radialGradient>
-            <clipPath id="eyeClip"><path d="M24 100 Q100 34 176 100 Q100 166 24 100Z"/></clipPath>
-          </defs>
-          <g class="ring-outer"><circle cx="100" cy="100" r="94" /></g>
-          <g class="ring-mid"><circle cx="100" cy="100" r="80" /></g>
-          <g class="ring-tri"><path d="M100 22 L168 140 L32 140Z"/></g>
-          <g class="eye">
-            <path class="eye-shape" d="M24 100 Q100 34 176 100 Q100 166 24 100Z"/>
-            <g clip-path="url(#eyeClip)">
-              <g id="iris">
-                <circle cx="100" cy="100" r="30" fill="url(#irisGrad)"/>
-                <circle cx="100" cy="100" r="30" class="iris-lines"/>
-                <ellipse cx="100" cy="100" rx="5" ry="19" class="pupil"/>
-              </g>
-              <rect class="lid" id="lidTop" x="0" y="0" width="200" height="62"/>
-              <rect class="lid" id="lidBot" x="0" y="138" width="200" height="62"/>
-            </g>
-          </g>
-        </svg>
-      </div>
-
       <h1 class="glitch" data-text="NEON ORACLE">NEON ORACLE</h1>
-      <p class="subtitle" id="subtitle">The machine has seen <span id="yearA">2027</span>.<br>Give it your print and it will speak.</p>
+      <p class="subtitle" id="subtitle">Nova has seen <span id="yearA">2027</span>.<br>Give her your print and she will speak.</p>
 
       <button class="pad" id="pad" aria-label="Hold your finger on the scanner">
         <svg class="pad-ring" viewBox="0 0 160 160" aria-hidden="true">
@@ -108,6 +81,7 @@
 </main>
 
 <script src="audio.js"></script>
+<script src="girl.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

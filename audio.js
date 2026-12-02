@@ -250,7 +250,7 @@
     if (!synth) return null;
     const vs = synth.getVoices().filter((v) => /^en/i.test(v.lang));
     if (!vs.length) return null;
-    const prefer = ['Daniel', 'Google UK English Male', 'Arthur', 'Aaron', 'Fred', 'Alex', 'Microsoft Guy', 'Microsoft David', 'Google US English'];
+    const prefer = ['Samantha', 'Ava', 'Karen', 'Moira', 'Tessa', 'Serena', 'Google UK English Female', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Zira', 'Google US English'];
     for (const name of prefer) { const v = vs.find((x) => x.name.includes(name)); if (v) return v; }
     return vs[0];
   }
@@ -259,6 +259,7 @@
   // Safari drops an utterance queued right after cancel(), and can garbage-collect a live
   // utterance (so onend never fires) — so: only cancel when needed, wait a beat, keep a reference.
   let liveUtterance = null;
+  const hooks = { speech() {}, word() {} };
   function speak(text, onEnd, opts = {}) {
     if (!synth || muted) { onEnd && onEnd(); return; }
     const go = () => {
@@ -266,8 +267,10 @@
         chosen = chosen || pickVoice();
         const u = new SpeechSynthesisUtterance(text.replace(/[—–]/g, ',').replace(/\.EXE/g, ' dot exe'));
         if (chosen) { u.voice = chosen; u.lang = chosen.lang; }
-        u.rate = opts.rate || 0.86; u.pitch = opts.pitch || 0.55; u.volume = 1;
-        u.onend = u.onerror = () => { liveUtterance = null; music.duck(false); onEnd && onEnd(); };
+        u.rate = opts.rate || 0.92; u.pitch = opts.pitch || 1.1; u.volume = 1;
+        u.onstart = () => hooks.speech(true);
+        u.onboundary = () => hooks.word();
+        u.onend = u.onerror = () => { liveUtterance = null; hooks.speech(false); music.duck(false); onEnd && onEnd(); };
         liveUtterance = u;
         music.duck(true);
         synth.speak(u);
@@ -313,6 +316,8 @@
 
   window.NeonAudio = {
     unlock, tone, boom, fail, fanfare, powerUp, music, speak,
+    set onSpeech(fn) { hooks.speech = fn; },
+    set onWord(fn) { hooks.word = fn; },
     stopVoice() { try { synth && synth.cancel(); } catch (e) { /* optional */ } },
     get muted() { return muted; },
     setMuted,
