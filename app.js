@@ -324,7 +324,7 @@
           const bw = Math.min(W * 0.6, 280), p = (t * 0.0003) % 1;
           ctx.strokeStyle = 'rgba(0,240,255,.5)'; ctx.strokeRect(cx - bw / 2, cy + R * 1.7, bw, 8);
           ctx.fillStyle = '#00f0ff'; ctx.fillRect(cx - bw / 2 + 2, cy + R * 1.7 + 2, (bw - 4) * p, 4);
-          ctx.font = '11px "Share Tech Mono", monospace'; ctx.fillStyle = '#00f0ff'; ctx.textAlign = 'center';
+          ctx.font = '14px "Share Tech Mono", monospace'; ctx.fillStyle = '#00f0ff'; ctx.textAlign = 'center';
           ctx.fillText(`INSTALLING UPGRADE ${(p * 100).toFixed(0).padStart(3, '0')}%`, cx, cy + R * 1.7 - 6);
           ctx.textAlign = 'left';
         },
@@ -367,7 +367,7 @@
             ctx.globalAlpha = 1;
           }
           // vitals readout
-          ctx.font = '11px "Share Tech Mono", monospace'; ctx.fillStyle = '#39ff88';
+          ctx.font = '14px "Share Tech Mono", monospace'; ctx.fillStyle = '#39ff88';
           const hr = 62 + Math.round(Math.sin(t * 0.002) * 3);
           ctx.fillText(`HR ${hr}  O2 99%  SYNC ${(97 + Math.sin(t * 0.001) * 2).toFixed(1)}%`, 16, cy - A - 24);
         },
@@ -421,7 +421,7 @@
           ctx.shadowBlur = 0;
           ctx.font = 'bold 12px "Orbitron", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#00ffd5';
           ctx.fillText('CORTEX', c.cx, c.cy - 2);
-          ctx.font = '10px "Share Tech Mono", monospace'; ctx.fillStyle = '#f9f002';
+          ctx.font = '12px "Share Tech Mono", monospace'; ctx.fillStyle = '#f9f002';
           ctx.fillText(`${(t / 1000 * 1.7).toFixed(1)} TFLOPS`, c.cx, c.cy + 14);
           ctx.textAlign = 'left';
         },
@@ -524,7 +524,7 @@
               ctx.strokeStyle = 'rgba(58,155,255,.6)';
               const rr = ((t * 0.06) % 80) + 10; ctx.globalAlpha = 1 - rr / 90;
               ctx.beginPath(); ctx.arc(p.x, p.y, rr, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
-              ctx.font = '11px "Share Tech Mono", monospace'; ctx.fillStyle = '#3a9bff'; ctx.textAlign = 'center';
+              ctx.font = '14px "Share Tech Mono", monospace'; ctx.fillStyle = '#3a9bff'; ctx.textAlign = 'center';
               ctx.fillText('YOU', p.x, p.y - 18); ctx.textAlign = 'left';
             } else {
               ctx.fillStyle = '#9fd0ff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, TAU); ctx.fill();
@@ -893,7 +893,8 @@
   const pad2 = (n) => String(n).padStart(2, '0');
   setInterval(() => {
     const d = new Date();
-    clock.textContent = `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+    clock.textContent = window.innerWidth < 420 ? time : `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${time}`;
   }, 1000);
 
   /* ------------------------------------------------------------------ */
