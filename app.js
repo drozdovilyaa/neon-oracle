@@ -30,52 +30,52 @@
     {
       id: 'wealth', title: 'CREDIT SURGE', sector: 'FINANCE', scene: 'credits',
       accent: '#f9f002', accent2: '#ff9d00',
-      text: `In ${YEAR} a dormant account wakes up. Money finds a backdoor into your life through a side project you almost deleted. When the strange offer arrives in spring, say yes.`,
+      text: `A forgotten side project starts paying out. When the strange offer comes, say yes.`,
     },
     {
       id: 'love', title: 'HEART.EXE', sector: 'EMOTION', scene: 'heartbeat',
       accent: '#ff2b6a', accent2: '#ff2bd6',
-      text: `Your heart firmware receives an unscheduled update. Someone already in your contacts is running a compatible protocol. Stop waiting for their ping — send yours first.`,
+      text: `Someone in your contacts runs a compatible protocol. Send the first ping.`,
     },
     {
       id: 'travel', title: 'OUTRUN PROTOCOL', sector: 'NAVIGATION', scene: 'synthwave',
       accent: '#ff6a3d', accent2: '#ff2bd6',
-      text: `The horizon has your coordinates. The trip you keep postponing finally compiles in ${YEAR}. Pack light: the best route is not on any map.`,
+      text: `The trip you keep postponing finally compiles. Pack light, skip the map.`,
     },
     {
       id: 'career', title: 'SYSTEM UPGRADE', sector: 'CAREER', scene: 'wireframe',
       accent: '#00f0ff', accent2: '#7a5cff',
-      text: `Your skill tree unlocks a hidden branch. Expect an upgrade of title, status or courage. It installs the moment you stop asking for permission.`,
+      text: `A hidden branch of your skill tree unlocks. It installs when you stop asking permission.`,
     },
     {
       id: 'health', title: 'BIO-SYNC', sector: 'BIOMETRICS', scene: 'helix',
       accent: '#39ff88', accent2: '#00f0ff',
-      text: `Your body is broadcasting a clean signal. Small rituals — water, sleep, long walks under neon — compound into a full system restore by autumn.`,
+      text: `Water, sleep, night walks under neon. By autumn: full system restore.`,
     },
     {
       id: 'knowledge', title: 'NEURAL ROUTING', sector: 'COGNITION', scene: 'circuits',
       accent: '#00ffd5', accent2: '#f9f002',
-      text: `New pathways are being etched. This year you learn one thing that rewires how you see everything else. Follow the question that won't let you sleep.`,
+      text: `One new idea rewires everything. Follow the question that keeps you awake.`,
     },
     {
       id: 'luck', title: 'VOLTAGE OF FORTUNE', sector: 'PROBABILITY', scene: 'lightning',
       accent: '#b388ff', accent2: '#00f0ff',
-      text: `Probability glitches in your favour. Lightning strikes twice in ${YEAR} — be standing outside when it does. Buy the ticket. Send the message. Take the call.`,
+      text: `Lightning strikes twice this year. Buy the ticket. Take the call.`,
     },
     {
       id: 'network', title: 'SIGNAL MESH', sector: 'SOCIAL', scene: 'network',
       accent: '#3a9bff', accent2: '#ff2bd6',
-      text: `Your network becomes your net worth. A stranger from a queue, a chat or a late-night train becomes an ally. Every node you light up lights you back.`,
+      text: `A stranger on a late train becomes an ally. Every node you light lights you back.`,
     },
     {
       id: 'change', title: 'HYPERJUMP', sector: 'TIMELINE', scene: 'warp',
       accent: '#ffffff', accent2: '#00f0ff',
-      text: `Old timelines collapse, new ones open. A big change arrives faster than expected — don't hit the brakes. On the other side is the version of you you've been simulating.`,
+      text: `A big change arrives fast. Don't brake — your next version is waiting.`,
     },
     {
       id: 'creativity', title: 'FREQUENCY SHIFT', sector: 'CREATION', scene: 'spectrum',
       accent: '#ff2bd6', accent2: '#00f0ff',
-      text: `You're transmitting on a new frequency. Something you make in ${YEAR} travels further than you planned. Release it unfinished — the world will tune in.`,
+      text: `Something you make this year travels far. Release it unfinished.`,
     },
   ];
 
