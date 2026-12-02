@@ -12,6 +12,10 @@
   const app = $('#app');
   const cv = $('#fx');
   const ctx = cv.getContext('2d');
+  const ov = $('#ov');          // overlay canvas: particles, shockwave, flash (above the UI)
+  const octx = ov.getContext('2d');
+  const glCanvas = $('#fxgl');  // WebGL post-processed copy of #fx
+  let tranceOrigin = { x: 0, y: 0 };
   const pad = $('#pad');
   const hint = $('#hint');
   const log = $('#log');
@@ -79,13 +83,40 @@
     },
   ];
 
-  // Shuffled deck so repeated scans don't repeat until all are seen.
-  let deck = [];
-  function nextPrediction() {
-    if (!deck.length) {
-      deck = PREDICTIONS.slice().sort(() => Math.random() - 0.5);
+  // Rare golden prophecies (~1 in 20 readings)
+  const LEGENDARY_CHANCE = 0.05;
+  const LEGENDARY = [
+    {
+      id: 'golden', title: 'THE GOLDEN TIMELINE', sector: 'DESTINY', scene: 'legendary', legendary: true,
+      accent: '#ffd700', accent2: '#ff9d00',
+      text: `Every timeline converges on you. This is the year the oracle was waiting for.`,
+    },
+    {
+      id: 'zeroday', title: 'ZERO-DAY BLESSING', sector: 'DESTINY', scene: 'legendary', legendary: true,
+      accent: '#ffd700', accent2: '#ff9d00',
+      text: `A rare exploit in fate opens just for you. Use it before the patch.`,
+    },
+    {
+      id: 'overclock', title: 'OVERCLOCKED SOUL', sector: 'DESTINY', scene: 'legendary', legendary: true,
+      accent: '#ffd700', accent2: '#ff9d00',
+      text: `Your core runs above spec all year. Whatever you start finishes brilliant.`,
+    },
+  ];
+  const ALL = PREDICTIONS.concat(LEGENDARY);
+
+  // Prediction is derived from the reading's seed (touch data + time), never the same twice in a row.
+  let lastId = '';
+  function choose(seed, forceLegendary = false) {
+    let pred;
+    if (forceLegendary || (seed % 1000) / 1000 < LEGENDARY_CHANCE) {
+      pred = LEGENDARY[(seed >>> 10) % LEGENDARY.length];
+    } else {
+      let i = (seed >>> 4) % PREDICTIONS.length;
+      if (PREDICTIONS[i].id === lastId) i = (i + 1) % PREDICTIONS.length;
+      pred = PREDICTIONS[i];
     }
-    return deck.pop();
+    lastId = pred.id;
+    return pred;
   }
 
   /* ------------------------------------------------------------------ */
@@ -95,12 +126,13 @@
   const FY = () => H * 0.3; // focal Y for result scenes (card sits lower)
 
   function resize() {
-    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    DPR = Math.min(window.devicePixelRatio || 1, 1.75);
     W = window.innerWidth;
     H = window.innerHeight;
     cv.width = Math.round(W * DPR);
     cv.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ov.width = cv.width; ov.height = cv.height;
     if (scene && scene.init) scene.init();
   }
 
@@ -147,6 +179,65 @@
   }
 
   const SCENES = {
+    /* golden god-rays, sacred geometry and rising motes for legendary prophecies */
+    legendary: () => {
+      let motes;
+      return {
+        init() {
+          clear('#0a0600');
+          motes = Array.from({ length: 130 }, () => ({ x: rand(0, W), y: rand(0, H), v: rand(0.01, 0.05), s: rand(1, 3), ph: rand(0, TAU) }));
+        },
+        draw(dt, t) {
+          clear('#0a0600');
+          const cx = W / 2, cy = FY(), R = Math.min(W, H) * 0.2, far = Math.hypot(W, H);
+          // rays
+          const rg = ctx.createRadialGradient(cx, cy, 0, cx, cy, far * 0.8);
+          rg.addColorStop(0, 'rgba(255,215,0,.55)'); rg.addColorStop(0.4, 'rgba(255,157,0,.12)'); rg.addColorStop(1, 'rgba(255,157,0,0)');
+          ctx.fillStyle = rg;
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * TAU + t * 0.00015, w = 0.07 + 0.03 * Math.sin(t * 0.002 + i);
+            ctx.beginPath(); ctx.moveTo(cx, cy);
+            ctx.lineTo(cx + Math.cos(a - w) * far, cy + Math.sin(a - w) * far);
+            ctx.lineTo(cx + Math.cos(a + w) * far, cy + Math.sin(a + w) * far);
+            ctx.closePath(); ctx.fill();
+          }
+          // sacred geometry
+          ctx.strokeStyle = '#ffd700'; ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 16; ctx.lineWidth = 2;
+          const poly = (n, r, rot) => {
+            ctx.beginPath();
+            for (let i = 0; i <= n; i++) { const a = rot + (i / n) * TAU; const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+            ctx.stroke();
+          };
+          ctx.beginPath(); ctx.arc(cx, cy, R * 1.25, 0, TAU); ctx.stroke();
+          poly(3, R * 1.25, t * 0.0004 - Math.PI / 2);
+          poly(3, R * 1.25, t * 0.0004 + Math.PI / 2);
+          ctx.strokeStyle = '#fff1a8'; ctx.lineWidth = 1.2;
+          poly(6, R * 0.7, -t * 0.0007);
+          poly(4, R * 0.45, t * 0.0011);
+          ctx.beginPath(); ctx.arc(cx, cy, R * 1.55, 0, TAU); ctx.setLineDash([2, 10]); ctx.stroke(); ctx.setLineDash([]);
+          for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * TAU - t * 0.0005;
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(cx + Math.cos(a) * R * 1.55, cy + Math.sin(a) * R * 1.55, 2.5, 0, TAU); ctx.fill();
+          }
+          ctx.shadowBlur = 0;
+          // core
+          const pulse = 0.5 + 0.5 * Math.sin(t * 0.004);
+          const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * (0.5 + pulse * 0.2));
+          cg.addColorStop(0, '#ffffff'); cg.addColorStop(0.35, 'rgba(255,215,0,.9)'); cg.addColorStop(1, 'rgba(255,157,0,0)');
+          ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, R, 0, TAU); ctx.fill();
+          // motes
+          for (const m of motes) {
+            m.y -= m.v * dt; m.ph += dt * 0.004;
+            if (m.y < -5) { m.y = H + 5; m.x = rand(0, W); }
+            ctx.globalAlpha = 0.4 + 0.6 * Math.abs(Math.sin(m.ph));
+            ctx.fillStyle = m.s > 2.3 ? '#ffffff' : '#ffd700';
+            ctx.fillRect(m.x + Math.sin(m.ph * 0.5) * 6, m.y, m.s, m.s);
+          }
+          ctx.globalAlpha = 1;
+        },
+      };
+    },
+
     /* hypnotic spiral shown between the scan and the prediction */
     trance: () => {
       let t0 = null;
@@ -156,16 +247,23 @@
           if (t0 === null) t0 = t;
           const e = t - t0;
           fade(0.2);
-          const cx = W / 2, cy = H * 0.4, maxR = Math.hypot(W, H) * 0.6;
+          const k = Math.min(1, e / 2600), ease = k * k * (3 - 2 * k);
+          const grow = Math.min(1, e / 1600);
+          const cx = tranceOrigin.x + (W / 2 - tranceOrigin.x) * ease;
+          const cy = tranceOrigin.y + (H * 0.4 - tranceOrigin.y) * ease;
+          const maxR = Math.hypot(W, H) * 0.6;
+          const armR = Math.max(8, maxR * grow * grow);
           const spin = e * 0.0009 + e * e * 0.00000005; // slowly accelerating
           // rings sinking towards the centre
           ctx.lineWidth = 1.5;
+          ctx.globalAlpha = grow;
           for (let i = 0; i < 14; i++) {
             const r = maxR * (1 - ((i / 14 + e * 0.00018) % 1));
             const a = Math.min(1, r / maxR) * 0.6;
             ctx.strokeStyle = i % 2 ? `rgba(255,43,214,${a})` : `rgba(0,240,255,${a})`;
             ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
           }
+          ctx.globalAlpha = 1;
           // logarithmic spiral arms
           const arms = 6;
           ctx.lineWidth = 3;
@@ -174,7 +272,7 @@
             ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12;
             ctx.beginPath();
             let first = true;
-            for (let r = 3; r < maxR; r *= 1.05) {
+            for (let r = 3; r < armR; r *= 1.05) {
               const a = (k * TAU) / arms + Math.log(r) * 1.7 - spin;
               const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
               if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
@@ -184,7 +282,7 @@
           ctx.shadowBlur = 0;
           // breathing core
           const pulse = 0.5 + 0.5 * Math.sin(e * 0.0035);
-          const R = 26 + pulse * 26;
+          const R = (26 + pulse * 26) * (0.3 + 0.7 * grow);
           const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 2.2);
           g.addColorStop(0, 'rgba(255,255,255,1)');
           g.addColorStop(0.3, 'rgba(0,240,255,.8)');
@@ -659,6 +757,7 @@
     }),
   };
 
+
   let scene = null;
   function setScene(key) {
     reset();
@@ -666,34 +765,176 @@
     scene.init();
   }
 
+  const params = new URLSearchParams(location.search);
+  const HOLD_THROUGH = params.get('hold') !== '0'; // keep finger down through the trance
+  const GRACE_MS = 1600;                           // time allowed to re-touch before the vision breaks
+  const Audio = window.NeonAudio;
+  const Post = window.NeonPost;
+  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* optional */ } };
+  const beep = (f, d, type, v) => Audio.tone(f, d, type, v);
+
+  /* ------------------------------------------------------------------ */
+  /* Overlay effects (drawn above the UI)                                */
+  /* ------------------------------------------------------------------ */
+  let fxList = [];
+  const addFx = (f) => fxList.push(f);
+  function drawOverlay(dt, t) {
+    octx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    octx.clearRect(0, 0, W, H);
+    fxList = fxList.filter((f) => {
+      octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over'; octx.shadowBlur = 0;
+      return f.step(dt, t) !== false;
+    });
+    octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over';
+  }
+
+  // fingerprint dissolves into particles that stream into the oracle's eye
+  function printParticles(target, color) {
+    const box = printEl.getBoundingClientRect();
+    const s = Math.min(box.width / 100, box.height / 120);
+    const ox = box.left + (box.width - 100 * s) / 2, oy = box.top + (box.height - 120 * s) / 2;
+    const parts = [];
+    for (const r of RIDGES) {
+      for (let a = 0; a < TAU; a += 0.14) {
+        const x = r.cx + Math.cos(a) * r.rx, y = r.cy + Math.sin(a) * r.ry;
+        if (((x - 50) / 42) ** 2 + ((y - 60) / 56) ** 2 > 1) continue;
+        const px = ox + x * s, py = oy + y * s;
+        const dx = target.x - px, dy = target.y - py, len = Math.hypot(dx, dy) || 1;
+        const sw = rand(-0.7, 0.7) * len;
+        parts.push({
+          x0: px, y0: py, px, py,
+          cx: (px + target.x) / 2 - (dy / len) * sw, cy: (py + target.y) / 2 + (dx / len) * sw,
+          delay: rand(0, 450), dur: rand(700, 1100), c: Math.random() < 0.7 ? color : '#ffffff',
+        });
+      }
+    }
+    let el = 0;
+    addFx({
+      step(dt) {
+        el += dt;
+        let alive = false;
+        octx.globalCompositeOperation = 'lighter';
+        octx.lineCap = 'round';
+        for (const p of parts) {
+          const k = (el - p.delay) / p.dur;
+          if (k >= 1) continue;
+          alive = true;
+          if (k < 0) { octx.fillStyle = p.c; octx.fillRect(p.x0 - 1, p.y0 - 1, 2, 2); continue; }
+          const e = k * k, u = 1 - e;
+          const x = u * u * p.x0 + 2 * u * e * p.cx + e * e * target.x;
+          const y = u * u * p.y0 + 2 * u * e * p.cy + e * e * target.y;
+          octx.strokeStyle = p.c; octx.globalAlpha = 0.9; octx.lineWidth = 2.4 * (1 - k) + 0.8;
+          octx.beginPath(); octx.moveTo(p.px, p.py); octx.lineTo(x, y); octx.stroke();
+          p.px = x; p.py = y;
+        }
+        return alive;
+      },
+    });
+    return 450 + 1100;
+  }
+
+  // white flash + expanding shockwave
+  function shockwave(x, y, color) {
+    let el = 0;
+    const max = Math.hypot(W, H);
+    addFx({
+      step(dt) {
+        el += dt;
+        const k = el / 1000;
+        if (k >= 1) return false;
+        if (el < 500) { octx.fillStyle = `rgba(255,255,255,${(1 - el / 500) * 0.95})`; octx.fillRect(0, 0, W, H); }
+        const r = max * (1 - (1 - k) ** 3);
+        octx.globalCompositeOperation = 'lighter';
+        octx.strokeStyle = color; octx.globalAlpha = 1 - k; octx.lineWidth = 34 * (1 - k) + 2;
+        octx.beginPath(); octx.arc(x, y, r, 0, TAU); octx.stroke();
+        octx.strokeStyle = '#ffffff'; octx.lineWidth = 6 * (1 - k) + 1; octx.globalAlpha = (1 - k) * 0.8;
+        octx.beginPath(); octx.arc(x, y, r * 0.72, 0, TAU); octx.stroke();
+        return true;
+      },
+    });
+  }
+
+  // glowing ring under every finger on the glass while the oracle needs contact
+  const pointers = new Map();
+  addFx({
+    step(dt, t) {
+      const st = app.dataset.state;
+      if (st !== 'decrypting' && st !== 'trance') return true;
+      const col = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#00f0ff';
+      for (const p of pointers.values()) {
+        const r = 38 + Math.sin(t * 0.006) * 6;
+        octx.globalCompositeOperation = 'lighter';
+        octx.strokeStyle = col; octx.lineWidth = 2; octx.globalAlpha = 0.9;
+        octx.beginPath(); octx.arc(p.x, p.y, r, 0, TAU); octx.stroke();
+        octx.lineWidth = 3; octx.globalAlpha = 0.7;
+        octx.beginPath(); octx.arc(p.x, p.y, r + 12, t * 0.004, t * 0.004 + 1.2); octx.stroke();
+        octx.beginPath(); octx.arc(p.x, p.y, r + 12, t * 0.004 + Math.PI, t * 0.004 + Math.PI + 1.2); octx.stroke();
+      }
+      return true;
+    },
+  });
+
+  function glitchDom() {
+    document.body.classList.remove('glitching');
+    void document.body.offsetWidth;
+    document.body.classList.add('glitching');
+    setTimeout(() => document.body.classList.remove('glitching'), 550);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* Render loop: scene -> WebGL post -> overlay; perf guard; parallax   */
+  /* ------------------------------------------------------------------ */
+  let postOn = false;
+  if (params.get('fx') !== '0' && Post && Post.init(cv, glCanvas)) {
+    postOn = true;
+    document.body.classList.add('gl');
+  }
+  let slowFrames = 0, bootT = 0;
+  let tx = 0, ty = 0, ttx = 0, tty = 0;
+
   let last = performance.now();
   function frame(t) {
     const dt = Math.min(50, t - last);
     last = t;
+    if (!bootT) bootT = t;
     reset();
     scene.draw(dt, t);
+    if (postOn) {
+      Post.render(t, dt);
+      // drop the post-processing if the device can't keep up (~<30 fps for 2s)
+      if (t - bootT > 2500) {
+        slowFrames = dt > 34 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+        if (slowFrames > 60) { postOn = false; Post.disable(); document.body.classList.remove('gl'); }
+      }
+    }
+    drawOverlay(dt, t);
+    holdCheck(dt);
+    // parallax smoothing
+    tx += (ttx - tx) * 0.08; ty += (tty - ty) * 0.08;
+    document.documentElement.style.setProperty('--tx', tx.toFixed(3));
+    document.documentElement.style.setProperty('--ty', ty.toFixed(3));
     requestAnimationFrame(frame);
   }
 
   /* ------------------------------------------------------------------ */
   /* Fingerprint                                                         */
   /* ------------------------------------------------------------------ */
-  const NS = 'http://www.w3.org/2000/svg';
+  const printEl = $('#print');
+  const RIDGES = [];
   let scanRect;
   function buildPrint() {
-    const svg = $('#print');
     const ridges = [];
-    // whorl-like concentric arcs with random breaks
     for (let k = 0; k < 12; k++) {
       const rx = 3 + k * 3.8, ry = 4 + k * 4.6;
       const cx = 50, cy = 58 + k * 0.6;
+      RIDGES.push({ cx, cy, rx, ry });
       const circ = Math.PI * (3 * (rx + ry) - Math.sqrt((3 * rx + ry) * (rx + 3 * ry)));
       const dashes = [];
       let total = 0;
       while (total < circ) { const a = rand(8, 40), b = rand(2, 6); dashes.push(a.toFixed(1), b.toFixed(1)); total += a + b; }
       ridges.push(`<ellipse class="ridge" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" stroke-dasharray="${dashes.join(' ')}" stroke-dashoffset="${rand(0, circ).toFixed(1)}"/>`);
     }
-    svg.innerHTML = `
+    printEl.innerHTML = `
       <defs>
         <clipPath id="fingerClip"><ellipse cx="50" cy="60" rx="42" ry="56"/></clipPath>
         <clipPath id="scanClip"><rect id="scanRect" x="0" y="120" width="100" height="0"/></clipPath>
@@ -702,40 +943,25 @@
         <g class="base">${ridges.join('')}</g>
         <g class="lit" clip-path="url(#scanClip)">${ridges.join('')}</g>
       </g>`;
-    scanRect = svg.querySelector('#scanRect');
+    scanRect = printEl.querySelector('#scanRect');
   }
 
   /* ------------------------------------------------------------------ */
-  /* Audio (tiny synth blips)                                            */
+  /* Oracle eye                                                          */
   /* ------------------------------------------------------------------ */
-  let actx = null;
-  function beep(freq = 880, dur = 0.06, type = 'square', vol = 0.03) {
-    try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = type; o.frequency.value = freq;
-      g.gain.setValueAtTime(vol, actx.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
-      o.connect(g).connect(actx.destination);
-      o.start(); o.stop(actx.currentTime + dur);
-    } catch (e) { /* audio is optional */ }
+  const oracle = $('.oracle');
+  const iris = $('#iris');
+  const pupil = $('.pupil');
+  function setPupil(rx, ry) { pupil.setAttribute('rx', rx.toFixed(2)); pupil.setAttribute('ry', ry.toFixed(2)); }
+  function eyeCenter() {
+    const b = iris.ownerSVGElement.getBoundingClientRect();
+    return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
   }
-  function drone(sec) {
-    try {
-      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-      const t = actx.currentTime, g = actx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.045, t + 1.5);
-      g.gain.setValueAtTime(0.045, t + sec - 1.5);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
-      g.connect(actx.destination);
-      [110, 110.7, 165, 220.4].forEach((f) => {
-        const o = actx.createOscillator();
-        o.type = 'sine'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + sec);
-      });
-    } catch (e) { /* audio is optional */ }
+  function lookAt(x, y) {
+    const c = eyeCenter();
+    const dx = x - c.x, dy = y - c.y, d = Math.hypot(dx, dy) || 1, m = Math.min(14, d / 20);
+    iris.style.transform = `translate(${(dx / d) * m}px, ${(dy / d) * m * 0.6}px)`;
   }
-  const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* optional */ } };
 
   /* ------------------------------------------------------------------ */
   /* Text effects                                                        */
@@ -766,37 +992,78 @@
       i = Math.min(text.length, i + 1);
       typed.textContent = text.slice(0, i);
       rest.textContent = text.slice(i);
-      if (i % 3 === 0) beep(1400 + Math.random() * 400, 0.015, 'square', 0.008);
       if (i >= text.length) { clearInterval(typeTimer); onDone && onDone(); }
-    }, 34);
+    }, 38);
   }
+
+  /* ------------------------------------------------------------------ */
+  /* Personal reading from the touch itself                              */
+  /* ------------------------------------------------------------------ */
+  let reading = null;
+  function fnv(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return h >>> 0;
+  }
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function analyze() {
+    const r = reading || { w: 0, h: 0, pressures: [0], type: 'mouse', x0: 0, y0: 0, tremor: 0 };
+    const mm = (v) => v * 0.16; // ≈ CSS px → mm on a phone
+    const touch = r.type === 'touch' || r.type === 'pen';
+    const hasSize = touch && r.w > 2 && r.h > 2;
+    const ps = r.pressures.filter((p) => p > 0);
+    const pAvg = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : 0;
+    const pReal = ps.some((p) => p !== 0.5 && p !== 1);
+    const d = new Date(), hour = d.getHours();
+    const phase = hour >= 5 && hour < 11 ? 'DAWN SIGNAL' : hour >= 11 && hour < 17 ? 'SOLAR SIGNAL' : hour >= 17 && hour < 22 ? 'DUSK SIGNAL' : 'NIGHT-BORN';
+    const steady = r.tremor < 2 ? 'STEADY HAND' : r.tremor < 10 ? 'RESTLESS SPARK' : 'WILD CURRENT';
+    const print = !touch ? 'GHOST TOUCH' : !hasSize ? 'MASKED PRINT' : mm(r.w) * mm(r.h) > 90 ? 'WIDE PRINT' : 'FINE PRINT';
+    const seed = fnv(`${r.w.toFixed(2)}|${r.h.toFixed(2)}|${pAvg.toFixed(4)}|${r.tremor.toFixed(2)}|${hour}|${r.x0 | 0}|${r.y0 | 0}|${d.toDateString()}`);
+    return {
+      seed, phase, steady, print, pAvg, pReal, tremor: r.tremor,
+      contact: hasSize ? `${mm(r.w).toFixed(1)}×${mm(r.h).toFixed(1)} MM` : null,
+      touch, time: `${pad2(hour)}:${pad2(d.getMinutes())}`,
+      tags: [print, steady, phase],
+      prob: (86 + ((seed >>> 8) % 134) / 10).toFixed(1),
+    };
+  }
+
+  const LOG_LINES = [
+    () => '> HANDSHAKE ........ OK',
+    (a) => a.contact ? `> CONTACT ${a.contact}` : a.touch ? '> CONTACT: PRINT MASKED' : '> CONTACT: NO SKIN // GHOST',
+    (a) => `> PRESSURE ${a.pAvg.toFixed(2)}${a.pReal ? '' : ' (EST)'}`,
+    (a) => `> TREMOR ${a.tremor.toFixed(1)} PX // ${a.steady}`,
+    (a) => `> RIDGE HASH 0x${a.seed.toString(16).toUpperCase().padStart(8, '0')}`,
+    (a) => `> LOCAL ${a.time} // ${a.phase}`,
+    () => `> LOCKING ${YEAR} PROBABILITY FIELD`,
+    () => '> QUERYING THE ORACLE CORE',
+  ];
 
   /* ------------------------------------------------------------------ */
   /* Flow                                                                */
   /* ------------------------------------------------------------------ */
   const HOLD_MS = 3000;
   const RING_LEN = 2 * Math.PI * 74;
-  ringFg.style.setProperty('--ring-len', RING_LEN.toFixed(1));
   document.documentElement.style.setProperty('--ring-len', RING_LEN.toFixed(1));
-
-  const LOG_LINES = [
-    '> HANDSHAKE ........ OK',
-    '> SAMPLING DERMAL RIDGES',
-    '> MINUTIAE: 47 POINTS',
-    () => `> HASH 0x${Math.random().toString(16).slice(2, 10).toUpperCase()}`,
-    '> SYNCING TIMELINE SHARDS',
-    () => `> LOCKING ${YEAR} PROBABILITY FIELD`,
-    '> QUERYING THE ORACLE CORE',
-    '> ENTROPY STABLE',
-  ];
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0; // bumps on every new reading / reset, cancels stale timers
   const TRANCE_LINES = ['LOOK INTO THE LIGHT', 'LET YOUR TIMELINE UNFOLD', `THE ORACLE SEES ${YEAR}`];
   const LINE_MS = 1500, LINE_FADE_MS = 700, REVEAL_DELAY_MS = 2200;
 
+  const root = document.documentElement.style;
+  const screenResult = $('.screen-result');
+  const card = $('.card');
+  const holdMsg = $('#holdMsg');
+  const shareBtn = $('#share');
   let holdStart = 0, holdRaf = 0, logIdx = 0, lastTick = 0, abortTimer = 0;
-  const setState = (s) => { app.dataset.state = s; document.body.classList.toggle('result', s === 'result' || s === 'trance'); };
+  let current = null, cardBlob = null;
+
+  const setState = (s) => {
+    app.dataset.state = s;
+    document.body.classList.toggle('result', s === 'result' || s === 'trance');
+    document.body.classList.toggle('holdphase', HOLD_THROUGH && (s === 'decrypting' || s === 'trance'));
+  };
   const setStatus = (s) => { statusEl.textContent = s; };
 
   function setProgress(p) {
@@ -808,13 +1075,16 @@
 
   function pushLog(line) {
     const lines = log.textContent ? log.textContent.split('\n') : [];
-    lines.push(typeof line === 'function' ? line() : line);
+    lines.push(line);
     log.textContent = lines.slice(-5).join('\n');
   }
 
-  function startScan() {
+  function startScan(e) {
     if (app.dataset.state !== 'idle') return;
     clearTimeout(abortTimer);
+    reading = e
+      ? { w: e.width || 0, h: e.height || 0, pressures: [e.pressure || 0], type: e.pointerType || 'mouse', x0: e.clientX, y0: e.clientY, tremor: 0, id: e.pointerId }
+      : { w: 0, h: 0, pressures: [0], type: 'keyboard', x0: 0, y0: 0, tremor: 0, id: -1 };
     hint.classList.remove('error');
     setState('scanning');
     setStatus('SCANNING');
@@ -829,12 +1099,13 @@
 
   function tickScan(n) {
     if (app.dataset.state !== 'scanning') return;
-    const p = Math.min(1, (n - holdStart) / HOLD_MS);
+    const p = Math.max(0, Math.min(1, (n - holdStart) / HOLD_MS));
     setProgress(p);
+    setPupil(5 + p * 10, 19 + p * 5); // pupil dilates as it reads you
     hint.textContent = `SCANNING ${String(Math.floor(p * 100)).padStart(2, '0')}%  HOLD STILL`;
     if (scene && 'intensity' in scene) scene.intensity = 1 + p * 5;
     const want = Math.floor(p * LOG_LINES.length);
-    while (logIdx < want) pushLog(LOG_LINES[logIdx++]);
+    if (logIdx < want) { const a = analyze(); while (logIdx < want) pushLog(LOG_LINES[logIdx++](a)); }
     const tick = Math.floor(p * 12);
     if (tick > lastTick) { lastTick = tick; beep(500 + tick * 60, 0.04, 'square', 0.02); }
     if (p >= 1) { completeScan(); return; }
@@ -849,15 +1120,14 @@
     hint.classList.add('error');
     hint.textContent = 'SIGNAL LOST — HOLD LONGER';
     pushLog('> ERR: CONTACT INTERRUPTED');
-    beep(160, 0.25, 'sawtooth', 0.04);
+    Audio.fail();
     buzz([40, 40, 40]);
     if (scene && 'intensity' in scene) scene.intensity = 1;
-    // animate progress back down
     const from = parseFloat(scanRect.getAttribute('height')) / 120;
     const t0 = performance.now();
     (function back(n) {
       const q = Math.min(1, (n - t0) / 400);
-      if (app.dataset.state === 'idle') setProgress(from * (1 - q));
+      if (app.dataset.state === 'idle') { setProgress(from * (1 - q)); setPupil(5 + from * (1 - q) * 10, 19 + from * (1 - q) * 5); }
       if (q < 1) requestAnimationFrame(back);
     })(t0);
     abortTimer = setTimeout(() => {
@@ -877,25 +1147,40 @@
     beep(880, 0.12, 'triangle', 0.05);
     setTimeout(() => beep(1320, 0.18, 'triangle', 0.05), 120);
     pushLog('> IDENTITY CONFIRMED');
+    const a = analyze();
+    const forced = params.get('legendary') === '1';
+    current = { pred: choose(a.seed, forced), reading: a };
     if (scene && 'intensity' in scene) scene.intensity = 8;
-    const pred = nextPrediction();
-    await scramble(hint, 'DECRYPTING YOUR TIMELINE', 900);
-    pushLog(`> SECTOR: ${pred.sector}`);
-    await wait(500);
+    // the eye locks on (slit pupil), the print streams into it
+    oracle.classList.add('locked');
+    setPupil(3, 23);
+    const eye = eyeCenter();
+    printEl.classList.add('dissolved');
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#00f0ff';
+    const dur = printParticles(eye, color);
+    scramble(hint, 'DECRYPTING YOUR TIMELINE', 900);
+    await wait(dur);
     if (my !== run) return;
-    await trance(my);
+    oracle.classList.add('charged');
+    setPupil(16, 26);
+    beep(1760, 0.3, 'triangle', 0.05);
+    Post.pulseGlitch(0.35);
+    await wait(550);
     if (my !== run) return;
-    showResult(pred, my);
+    await trance(my, eye);
+    if (my !== run) return;
+    reveal(current.pred, my);
   }
 
-  async function trance(my) {
+  async function trance(my, origin) {
     const el = $('#tranceText');
     el.classList.add('out');
+    tranceOrigin = origin;
     setScene('trance');
     setState('trance');
     setStatus('TRANCE');
-    drone((TRANCE_LINES.length * (LINE_MS + LINE_FADE_MS) + 800) / 1000);
-    await wait(600);
+    Audio.music.start('trance');
+    await wait(700);
     for (const line of TRANCE_LINES) {
       if (my !== run) return;
       el.textContent = line;
@@ -906,95 +1191,247 @@
     }
   }
 
+  function reveal(pred, my) {
+    Audio.boom();
+    if (pred.legendary) setTimeout(() => Audio.fanfare(), 250);
+    Audio.music.setMode('result');
+    Post.pulseGlitch(1);
+    glitchDom();
+    buzz(pred.legendary ? [80, 40, 80, 40, 300] : [80, 40, 200]);
+    showResult(pred, my);
+    shockwave(W / 2, FY(), pred.accent);
+  }
+
   function showResult(pred, my = run) {
-    const root = document.documentElement.style;
+    const a = current && current.pred === pred ? current.reading : analyze();
+    current = { pred, reading: a };
+    cardBlob = null;
     root.setProperty('--accent', pred.accent);
     root.setProperty('--accent2', pred.accent2);
     setScene(pred.scene);
     setState('result');
     setStatus(`SECTOR ${pred.sector}`);
-    $('#pCode').textContent = `PRX-${String(PREDICTIONS.indexOf(pred) + 1).padStart(3, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const idx = ALL.indexOf(pred) + 1;
+    current.code = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
+    $('#pCode').textContent = current.code;
     $('#pYear').textContent = `FORECAST // ${YEAR}`;
-    const card = document.querySelector('.card');
-    const screen = document.querySelector('.screen-result');
     card.classList.remove('done');
-    screen.classList.remove('reveal', 'done');
+    card.classList.toggle('legendary', !!pred.legendary);
+    screenResult.classList.remove('reveal', 'done');
+    $('#pTags').textContent = '';
     $('#pStat').textContent = '';
     $('#pTyped').textContent = '';
     $('#pRest').textContent = pred.text;
     const title = $('#pTitle');
     title.textContent = ''; title.dataset.text = '';
-    beep(220, 0.6, 'sine', 0.05);
     // let the prediction's own animation play alone for a moment first
     setTimeout(() => {
       if (my !== run) return;
-      screen.classList.add('reveal');
+      screenResult.classList.add('reveal');
       beep(330, 0.3, 'sine', 0.04);
       scramble(title, pred.title, 1100).then(() => {
         if (my !== run) return;
+        Audio.speak(`${pred.title}. ${pred.text}`);
         typewrite(pred.text, () => {
           card.classList.add('done');
-          screen.classList.add('done');
-          $('#pStat').textContent = `PROBABILITY ${(rand(86, 99.4)).toFixed(1)}%  //  SECTOR ${pred.sector}`;
+          screenResult.classList.add('done');
+          $('#pTags').textContent = a.tags.join(' · ');
+          $('#pStat').textContent = `PROBABILITY ${a.prob}%  //  SECTOR ${pred.sector}`;
+          prepareCard(my);
         });
       });
     }, REVEAL_DELAY_MS);
   }
 
-  function goHome() {
+  // Render the share image ahead of time so the Share tap can call the share sheet instantly.
+  function prepareCard(my) {
+    const { pred, reading: a, code } = current;
+    cardBlob = window.NeonShare.makeCard({
+      title: pred.title, text: pred.text, year: YEAR, code, legendary: !!pred.legendary,
+      accent: pred.accent, accent2: pred.accent2,
+      footer: `${a.tags.join(' · ')}  //  ${a.prob}%`,
+      url: location.origin + location.pathname,
+      snapshot: cv,
+    }).catch((e) => { console.warn(e); return null; });
+    return cardBlob;
+  }
+
+  function goHome(message) {
     run++;
     clearInterval(typeTimer);
-    document.querySelector('.screen-result').classList.remove('reveal', 'done');
-    const root = document.documentElement.style;
+    Audio.stopVoice();
+    Audio.music.stop();
+    screenResult.classList.remove('reveal', 'done');
+    card.classList.remove('legendary', 'done');
+    oracle.classList.remove('locked', 'charged');
+    printEl.classList.remove('dissolved');
     root.removeProperty('--accent');
     root.removeProperty('--accent2');
     setScene('home');
     setState('idle');
-    setStatus('STANDBY');
     setProgress(0);
-    hint.classList.remove('error');
-    hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
+    setPupil(5, 19);
     log.textContent = '';
-    beep(660, 0.06, 'square', 0.02);
+    setLost(false);
+    if (message) {
+      setStatus('CONNECTION LOST');
+      hint.classList.add('error');
+      hint.textContent = message;
+      clearTimeout(abortTimer);
+      abortTimer = setTimeout(() => {
+        if (app.dataset.state !== 'idle') return;
+        hint.classList.remove('error');
+        hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
+        setStatus('STANDBY');
+      }, 2800);
+    } else {
+      setStatus('STANDBY');
+      hint.classList.remove('error');
+      hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
+    }
+  }
+
+  /* --- the finger must stay on the glass through the trance --- */
+  let lostFor = 0, lostShown = false;
+  function setLost(on) {
+    if (on === lostShown) return;
+    lostShown = on;
+    holdMsg.classList.toggle('lost', on);
+    holdMsg.textContent = on ? 'TOUCH THE SCREEN TO RECONNECT' : 'KEEP YOUR FINGER ON THE SCREEN';
+    if (on) { beep(220, 0.15, 'sawtooth', 0.03); buzz(30); }
+  }
+  function holdCheck(dt) {
+    const st = app.dataset.state;
+    if (!HOLD_THROUGH || (st !== 'decrypting' && st !== 'trance')) { lostFor = 0; return; }
+    if (pointers.size > 0 || keyHeld) { lostFor = 0; setLost(false); return; }
+    setLost(true);
+    lostFor += dt;
+    if (lostFor > GRACE_MS) breakConnection();
+  }
+  function breakConnection() {
+    lostFor = 0;
+    Audio.music.stop(0.3);
+    Audio.fail();
+    Post.pulseGlitch(1);
+    glitchDom();
+    buzz([60, 40, 60]);
+    goHome('CONNECTION BROKEN — THE VISION FADED');
   }
 
   /* ------------------------------------------------------------------ */
   /* Input                                                               */
   /* ------------------------------------------------------------------ */
+  let tiltAsked = false;
+  function requestTilt() {
+    if (tiltAsked) return;
+    tiltAsked = true;
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().catch(() => {});
+      }
+    } catch (e) { /* optional */ }
+  }
+
   pad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
+    Audio.unlock();
     try { pad.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-    startScan();
+    startScan(e);
   });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => pad.addEventListener(ev, abortScan));
   pad.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // track every finger on the glass (for the hold-through-trance ritual)
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  });
+  const lift = (e) => pointers.delete(e.pointerId);
+  window.addEventListener('pointerup', lift);
+  window.addEventListener('pointercancel', lift);
+  window.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (p) { p.x = e.clientX; p.y = e.clientY; }
+    // tremor + pressure while scanning
+    if (reading && app.dataset.state === 'scanning' && e.pointerId === reading.id) {
+      reading.tremor = Math.max(reading.tremor, Math.hypot(e.clientX - reading.x0, e.clientY - reading.y0));
+      if (e.pressure) reading.pressures.push(e.pressure);
+      if (e.width > reading.w) reading.w = e.width;
+      if (e.height > reading.h) reading.h = e.height;
+    }
+    if (app.dataset.state === 'idle' || app.dataset.state === 'scanning') lookAt(e.clientX, e.clientY);
+    if (e.pointerType === 'mouse') { ttx = (e.clientX / W - 0.5) * 1.2; tty = (e.clientY / H - 0.5) * 1.2; }
+  });
 
   // keyboard: hold Space / Enter on the scanner
   let keyHeld = false;
   window.addEventListener('keydown', (e) => {
-    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat && app.dataset.state === 'idle') {
-      e.preventDefault(); keyHeld = true; startScan();
+    if ((e.code === 'Space' || e.code === 'Enter') && !e.repeat) {
+      if (app.dataset.state === 'idle' && document.activeElement !== shareBtn && document.activeElement !== $('#again')) {
+        e.preventDefault(); keyHeld = true; Audio.unlock(); startScan(null);
+      } else if (app.dataset.state === 'decrypting' || app.dataset.state === 'trance') {
+        keyHeld = true;
+      }
     }
   });
   window.addEventListener('keyup', (e) => {
     if ((e.code === 'Space' || e.code === 'Enter') && keyHeld) { keyHeld = false; abortScan(); }
   });
-  window.addEventListener('blur', abortScan);
+  window.addEventListener('blur', () => { pointers.clear(); keyHeld = false; abortScan(); });
 
-  $('#again').addEventListener('click', goHome);
-
-  // oracle eye follows the pointer
-  const iris = $('#iris');
-  window.addEventListener('pointermove', (e) => {
-    const box = iris.ownerSVGElement.getBoundingClientRect();
-    const dx = e.clientX - (box.left + box.width / 2), dy = e.clientY - (box.top + box.height / 2);
-    const d = Math.hypot(dx, dy) || 1, m = Math.min(14, d / 20);
-    iris.style.transform = `translate(${(dx / d) * m}px, ${(dy / d) * m * 0.6}px)`;
+  // device tilt parallax (Android: automatic; iOS: after a permission tap)
+  let base = null;
+  window.addEventListener('deviceorientation', (e) => {
+    if (e.gamma == null || e.beta == null) return;
+    if (!base) base = { g: e.gamma, b: e.beta };
+    base.g += (e.gamma - base.g) * 0.01; // slowly re-centre to however the phone is held
+    base.b += (e.beta - base.b) * 0.01;
+    const clamp = (v) => Math.max(-1, Math.min(1, v));
+    ttx = clamp((e.gamma - base.g) / 18);
+    tty = clamp((e.beta - base.b) / 18);
   });
+
+  $('#again').addEventListener('click', () => {
+    requestTilt();
+    Audio.unlock();
+    goHome();
+    beep(660, 0.06, 'square', 0.02);
+  });
+
+  shareBtn.addEventListener('click', async () => {
+    requestTilt();
+    if (shareBtn.disabled) return;
+    shareBtn.disabled = true;
+    const label = shareBtn.textContent;
+    shareBtn.textContent = '> RENDERING…';
+    try {
+      const blob = await (cardBlob || prepareCard(run));
+      if (!blob) throw new Error('render failed');
+      const pred = current.pred;
+      const res = await window.NeonShare.share(blob, `neon-oracle-${YEAR}-${pred.id}.png`, 'Neon Oracle', `The Neon Oracle has spoken. My ${YEAR}: ${pred.title}`);
+      shareBtn.textContent = res === 'downloaded' ? '> SAVED' : res === 'shared' ? '> SENT' : label;
+    } catch (e) {
+      console.warn(e);
+      shareBtn.textContent = '> RETRY';
+    }
+    shareBtn.disabled = false;
+    setTimeout(() => { shareBtn.textContent = label; }, 2500);
+  });
+
+  // sound toggle
+  const sndBtn = $('#snd');
+  const paintSnd = () => { sndBtn.textContent = Audio.muted ? 'SOUND OFF' : 'SOUND ON'; sndBtn.setAttribute('aria-pressed', String(!Audio.muted)); };
+  sndBtn.addEventListener('click', () => {
+    requestTilt();
+    Audio.unlock();
+    Audio.setMuted(!Audio.muted);
+    paintSnd();
+  });
+  paintSnd();
 
   // HUD clock
   const clock = $('#clock');
-  const pad2 = (n) => String(n).padStart(2, '0');
   setInterval(() => {
     const d = new Date();
     const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
@@ -1011,7 +1448,7 @@
   window.addEventListener('resize', resize);
   requestAnimationFrame((t) => { last = t; frame(t); });
 
-  // Debug helper: ?p=<id> jumps straight to a prediction (handy for demos/screenshots)
-  const q = new URLSearchParams(location.search).get('p');
-  if (q) { const p = PREDICTIONS.find((x) => x.id === q); if (p) showResult(p); }
+  // Debug helper: ?p=<id> jumps straight to a prediction (e.g. ?p=travel, ?p=golden)
+  const q = params.get('p');
+  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run); } }
 })();

@@ -26,7 +26,14 @@ html, body {
   overscroll-behavior: none;
 }
 
-#fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+#fx, #fxgl {
+  position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0;
+  translate: calc(var(--tx, 0) * -14px) calc(var(--ty, 0) * -14px); scale: 1.05;
+}
+#fxgl { display: none; }
+body.gl #fxgl { display: block; }
+body.gl #fx { visibility: hidden; }
+#ov { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 15; pointer-events: none; }
 
 /* ---------- overlays ---------- */
 .scanlines {
@@ -40,6 +47,7 @@ html, body {
 .floor {
   position: fixed; left: -50%; right: -50%; bottom: 0; height: 42vh; z-index: 1;
   perspective: 300px; pointer-events: none; transition: opacity .8s;
+  translate: calc(var(--tx, 0) * -30px) 0;
   -webkit-mask-image: linear-gradient(to top, #000 30%, transparent);
   mask-image: linear-gradient(to top, #000 30%, transparent);
 }
@@ -68,6 +76,13 @@ main {
   font-size: 13px; letter-spacing: .12em; text-transform: uppercase;
   color: var(--accent); opacity: .75; text-shadow: 0 0 6px var(--accent);
 }
+.hud-right { display: flex; align-items: center; gap: 10px; }
+.hud-btn {
+  font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit;
+  background: transparent; border: 1px solid currentColor; padding: 3px 8px; cursor: pointer;
+  pointer-events: auto;
+}
+.hud-btn[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
 .hud span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 400px) {
   .hud { font-size: 12px; letter-spacing: .06em; }
@@ -101,12 +116,23 @@ main {
 .trance-text.out { opacity: 0; filter: blur(8px); transform: scale(.92); }
 
 /* result card waits for the reveal; button waits until the text is done */
-.screen-result .card, .screen-result .btn { opacity: 0; transform: translateY(24px); transition: opacity 1s ease, transform 1s ease; }
+.screen-result .card, .screen-result .actions { opacity: 0; transform: translateY(24px); transition: opacity 1s ease, transform 1s ease; }
 .screen-result.reveal .card { opacity: 1; transform: none; }
-.screen-result.done .btn { opacity: 1; transform: none; }
+.screen-result.done .actions { opacity: 1; transform: none; }
 
 /* ---------- oracle eye ---------- */
-.oracle { width: clamp(110px, 24vh, 210px); aspect-ratio: 1; filter: drop-shadow(0 0 10px var(--accent)); }
+.oracle {
+  width: clamp(110px, 24vh, 210px); aspect-ratio: 1; filter: drop-shadow(0 0 10px var(--accent));
+  translate: calc(var(--tx, 0) * 10px) calc(var(--ty, 0) * 8px);
+  transition: filter .4s, transform 1.4s ease-in, opacity 1.4s;
+}
+[data-state="scanning"] .oracle { filter: drop-shadow(0 0 16px var(--accent)) drop-shadow(0 0 30px var(--accent)); }
+.oracle.locked .eye-shape { stroke: #fff; }
+.oracle.charged { filter: drop-shadow(0 0 20px #fff) drop-shadow(0 0 50px var(--accent)); }
+.oracle.charged .ring-outer circle, .oracle.charged .ring-mid circle { stroke: #fff; }
+[data-state="trance"] .oracle { transform: scale(2.6); opacity: 0; }
+.print { transition: opacity .35s, filter .35s; }
+.print.dissolved { opacity: 0; filter: blur(3px) brightness(3); }
 .oracle-svg { width: 100%; height: 100%; overflow: visible; }
 .oracle-svg circle, .oracle-svg path { fill: none; }
 .ring-outer circle { stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 2 6 18 6; }
@@ -221,8 +247,32 @@ main {
   mask-image: linear-gradient(to bottom, transparent, #000 40%);
 }
 
+/* ---------- hold-through-trance message ---------- */
+.hold-msg {
+  position: fixed; left: 16px; right: 16px; bottom: max(44px, calc(env(safe-area-inset-bottom) + 36px)); z-index: 16;
+  text-align: center; pointer-events: none;
+  font-family: "Orbitron", sans-serif; font-weight: 700; font-size: clamp(13px, 3.8vw, 16px); letter-spacing: .14em;
+  color: var(--cyan); text-shadow: 0 0 10px var(--cyan);
+  opacity: 0; transition: opacity .5s;
+}
+body.holdphase .hold-msg { opacity: .85; animation: blinkText 1.6s steps(2) infinite; }
+.hold-msg.lost { color: var(--red); text-shadow: 0 0 12px var(--red); animation: blinkText .4s steps(2) infinite !important; opacity: 1 !important; }
+[data-state="decrypting"] .log { opacity: 0; transition: opacity .3s; }
+
+/* ---------- reveal glitch (DOM) ---------- */
+body.glitching main { animation: domGlitch .5s steps(1); }
+@keyframes domGlitch {
+  0%   { translate: -8px 0; filter: hue-rotate(90deg) saturate(2); }
+  20%  { translate: 6px -3px; filter: hue-rotate(-70deg) contrast(1.6); }
+  40%  { translate: -4px 4px; filter: invert(.2); }
+  60%  { translate: 5px 0; filter: hue-rotate(40deg); }
+  80%  { translate: -2px -1px; filter: none; }
+  100% { translate: 0 0; filter: none; }
+}
+
 /* ---------- result card ---------- */
 .card {
+  translate: calc(var(--tx, 0) * 6px) calc(var(--ty, 0) * 6px);
   position: relative; width: 100%; max-width: 540px;
   padding: 18px 18px 14px;
   text-align: left;
@@ -241,6 +291,8 @@ main {
   display: flex; justify-content: space-between; gap: 12px;
   font-size: 13px; letter-spacing: .08em; color: var(--accent2);
 }
+.card-foot { flex-direction: column; gap: 4px; }
+.card-foot .tags { color: var(--accent2); }
 .card-foot { margin-top: 14px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
 .ptitle { font-size: clamp(26px, 7.6vw, 40px); margin: 10px 0 12px; }
 .ptext { font-size: clamp(19px, 5.2vw, 23px); line-height: 1.45; color: #ffffff; }
@@ -248,11 +300,27 @@ main {
 .caret { display: inline-block; width: .55em; height: 1.05em; margin-bottom: -.15em; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blinkText .8s steps(2) infinite; }
 .card.done .caret { display: none; }
 
+.rarity {
+  display: none; margin-top: 10px;
+  font-family: "Orbitron", sans-serif; font-weight: 700; font-size: 14px; letter-spacing: .18em;
+  background: linear-gradient(90deg, #ff9d00, #fff6c2, #ffd700, #ff9d00); background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: shimmer 1.8s linear infinite;
+}
+.card.legendary .rarity { display: block; }
+.card.legendary { border-color: #ffd700; animation: legendGlow 2s ease-in-out infinite; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes legendGlow {
+  50% { box-shadow: 0 0 50px rgba(255, 215, 0, .7), inset 0 0 50px rgba(255, 215, 0, .25); }
+}
+.actions { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.btn-alt { color: var(--accent2); border-color: var(--accent2); text-shadow: 0 0 8px var(--accent2); }
+.btn-alt:hover, .btn-alt:focus-visible { background: var(--accent2); }
+.btn:disabled { opacity: .6; cursor: progress; }
 .btn {
-  margin-top: 14px;
-  font-family: "Orbitron", sans-serif; font-weight: 700; font-size: 17px; letter-spacing: .16em;
+  font-family: "Orbitron", sans-serif; font-weight: 700; font-size: clamp(14px, 4.2vw, 17px); letter-spacing: .1em;
   color: var(--accent); background: rgba(5,1,13,.6);
-  border: 1px solid var(--accent); padding: 16px 28px; cursor: pointer;
+  border: 1px solid var(--accent); padding: 15px 20px; cursor: pointer;
   text-shadow: 0 0 8px var(--accent);
   box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 40%, transparent);
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
