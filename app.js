@@ -853,6 +853,26 @@
     });
   }
 
+  function swipeTrail(sw) {
+    addFx({
+      step(dt, t) {
+        const now = performance.now();
+        sw.trail = sw.trail.filter((p) => now - p.t < 380);
+        if (!sw.trail.length && swipe !== sw) return false;
+        octx.globalCompositeOperation = 'lighter';
+        octx.lineCap = 'round'; octx.lineJoin = 'round';
+        for (let i = 1; i < sw.trail.length; i++) {
+          const a = sw.trail[i - 1], b = sw.trail[i], k = 1 - (now - b.t) / 380;
+          octx.strokeStyle = '#00f0ff'; octx.globalAlpha = k * 0.35; octx.lineWidth = 18 * k;
+          octx.beginPath(); octx.moveTo(a.x, a.y); octx.lineTo(b.x, b.y); octx.stroke();
+          octx.strokeStyle = '#ffffff'; octx.globalAlpha = k; octx.lineWidth = 4 * k;
+          octx.beginPath(); octx.moveTo(a.x, a.y); octx.lineTo(b.x, b.y); octx.stroke();
+        }
+        return true;
+      },
+    });
+  }
+
   function glitchDom() {
     document.body.classList.remove('glitching');
     void document.body.offsetWidth;
@@ -926,7 +946,7 @@
   /* ------------------------------------------------------------------ */
   /* Eye life: natural blinking, and a "dreaming" attract mode when idle  */
   /* ------------------------------------------------------------------ */
-  const IDLE_MS = (parseFloat(new URLSearchParams(location.search).get('idle')) || 12) * 1000;
+  const IDLE_MS = (parseFloat(new URLSearchParams(location.search).get('idle')) || 5) * 1000; // back to dreaming after this long without any action
   const lidTop = $('#lidTop'), lidBot = $('#lidBot');
   const whisperEl = $('#whisper');
   const eye = { lx: 0, ly: 0, tx: 0, ty: 0, speed: 2, pup: 1, pupT: 1, close: 0, closeT: 0, blinkT: -1, nextBlink: 2500, mode: null, modeT: 0, dur: 0, sub: 0, idle: 0, nextWhisper: 2500, snapped: false };
@@ -1001,7 +1021,7 @@
     const c = eyeCenter(), st = $('.stage').getBoundingClientRect();
     document.documentElement.style.setProperty('--dreamY', `${(st.top + st.height * 0.44 - c.y).toFixed(1)}px`);
     app.classList.add('dreaming');
-    hint.textContent = 'TOUCH ANYWHERE TO WAKE THE ORACLE';
+    hint.textContent = 'SWIPE TO WAKE THE ORACLE';
     setStatus('DREAMING');
     if (scene && 'intensity' in scene) scene.intensity = 0.45;
     eye.nextWhisper = 3500;
@@ -1385,13 +1405,40 @@
   pad.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  let lastMove = null;
-  window.addEventListener('pointerdown', (e) => wake(e.clientX, e.clientY), { capture: true });
-  window.addEventListener('keydown', () => wake(), { capture: true });
+  // Dreaming: a swipe (or a tap) wakes the oracle. Sound can only be unlocked when the finger
+  // lifts, so the greeting is spoken at the end of the waking gesture.
+  let lastMove = null, swipe = null, greeted = false;
+  window.addEventListener('pointerdown', (e) => {
+    eye.idle = 0;
+    if (app.classList.contains('dreaming')) {
+      swipe = { id: e.pointerId, x0: e.clientX, y0: e.clientY, woke: false, trail: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
+      swipeTrail(swipe);
+    }
+  }, { capture: true });
+  window.addEventListener('pointerup', (e) => {
+    if (!swipe || e.pointerId !== swipe.id) return;
+    const s = swipe;
+    swipe = null;
+    if (!s.woke && Math.hypot(e.clientX - s.x0, e.clientY - s.y0) < 12) { wake(e.clientX, e.clientY); s.woke = true; } // tap fallback
+    if (s.woke) greet();
+  }, { capture: true });
+  window.addEventListener('keydown', () => { if (app.classList.contains('dreaming')) { wake(); greet(); } else eye.idle = 0; }, { capture: true });
+  function greet() {
+    Audio.unlock();
+    if (greeted) return;
+    greeted = true;
+    Audio.powerUp();
+    Audio.speak('Welcome, seeker. Place your finger on the glass.');
+  }
   window.addEventListener('pointermove', (e) => {
-    // mouse movement keeps it awake (a real nudge, not sub-pixel jitter); touch only wakes on tap
+    if (swipe && e.pointerId === swipe.id) {
+      swipe.trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
+      if (!swipe.woke && Math.hypot(e.clientX - swipe.x0, e.clientY - swipe.y0) > 45) { swipe.woke = true; wake(e.clientX, e.clientY); buzz(15); }
+    }
+    if (e.pointerType !== 'mouse' || e.buttons) eye.idle = 0;
+    // mouse: a real nudge wakes it / keeps it awake
     if (e.pointerType === 'mouse') {
-      if (lastMove && Math.hypot(e.clientX - lastMove.x, e.clientY - lastMove.y) > 6) wake(e.clientX, e.clientY);
+      if (lastMove && Math.hypot(e.clientX - lastMove.x, e.clientY - lastMove.y) > 6) { eye.idle = 0; wake(e.clientX, e.clientY); }
       lastMove = { x: e.clientX, y: e.clientY };
     }
     // tremor + pressure while scanning
@@ -1434,7 +1481,7 @@
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
     paintSnd();
-    if (!Audio.muted) Audio.speak('Voice online.', null, { rate: 0.95 });
+    if (!Audio.muted) { greeted = true; Audio.speak('Voice online.', null, { rate: 0.95 }); }
   });
   paintSnd();
 
@@ -1447,50 +1494,8 @@
   }, 1000);
 
   /* ------------------------------------------------------------------ */
-  /* Connect screen: one real tap unlocks audio + speech (required on iOS) */
-  /* ------------------------------------------------------------------ */
-  const boot = $('#boot');
-  const BOOT_LINES = [
-    'NEON ORACLE OS v0.1',
-    '> LOADING PROPHECY CORE ........ OK',
-    '> CALIBRATING DERMAL SCANNER ... OK',
-    `> SYNCING ${YEAR} TIMELINES ....... OK`,
-    '> AWAITING A HUMAN_',
-  ];
-  async function runBootLog() {
-    const el = $('#bootLog');
-    for (const line of BOOT_LINES) {
-      if (boot.classList.contains('gone')) return;
-      for (let i = 1; i <= line.length; i++) {
-        el.textContent = (el.textContent.replace(/[^\n]*$/, '')) + line.slice(0, i);
-        await wait(14);
-      }
-      el.textContent += '\n';
-      await wait(160);
-    }
-    boot.classList.add('ready');
-  }
-  function connect() {
-    if (boot.classList.contains('gone')) return;
-    // everything below runs synchronously inside the tap, which is what iOS needs
-    Audio.unlock();
-    Audio.powerUp();
-    Audio.speak('Welcome, seeker. Place your finger on the glass.');
-    buzz(30);
-    boot.classList.add('glitch-out');
-    setTimeout(() => boot.classList.add('gone'), 300);
-    setTimeout(() => boot.remove(), 1000);
-    setState('idle');
-    eye.close = 1; eye.blinkT = -1; eye.nextBlink = 4000; // eye opens slowly from shut
-    oracle.classList.add('startled');
-    setTimeout(() => oracle.classList.remove('startled'), 600);
-  }
-  boot.addEventListener('click', connect);
-
-  /* ------------------------------------------------------------------ */
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
-  setLids(1); // eye sleeps until connected
   buildPrint();
   setProgress(0);
   setScene('home');
@@ -1500,7 +1505,7 @@
 
   // Debug helper: ?p=<id> jumps straight to a prediction (e.g. ?p=travel, ?p=golden)
   const q = params.get('p');
-  if (q || params.get('boot') === '0') { boot.remove(); setState('idle'); setLids(0); }
-  else runBootLog();
+  // the app opens in the dreaming state
+  if (!q) requestAnimationFrame(() => requestAnimationFrame(startDreaming));
   if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run); } }
 })();
