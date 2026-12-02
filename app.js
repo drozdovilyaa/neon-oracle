@@ -147,6 +147,53 @@
   }
 
   const SCENES = {
+    /* hypnotic spiral shown between the scan and the prediction */
+    trance: () => {
+      let t0 = null;
+      return {
+        init() { clear(); t0 = null; },
+        draw(dt, t) {
+          if (t0 === null) t0 = t;
+          const e = t - t0;
+          fade(0.2);
+          const cx = W / 2, cy = H * 0.4, maxR = Math.hypot(W, H) * 0.6;
+          const spin = e * 0.0009 + e * e * 0.00000005; // slowly accelerating
+          // rings sinking towards the centre
+          ctx.lineWidth = 1.5;
+          for (let i = 0; i < 14; i++) {
+            const r = maxR * (1 - ((i / 14 + e * 0.00018) % 1));
+            const a = Math.min(1, r / maxR) * 0.6;
+            ctx.strokeStyle = i % 2 ? `rgba(255,43,214,${a})` : `rgba(0,240,255,${a})`;
+            ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+          }
+          // logarithmic spiral arms
+          const arms = 6;
+          ctx.lineWidth = 3;
+          for (let k = 0; k < arms; k++) {
+            const col = k % 2 ? '#ff2bd6' : '#00f0ff';
+            ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 12;
+            ctx.beginPath();
+            let first = true;
+            for (let r = 3; r < maxR; r *= 1.05) {
+              const a = (k * TAU) / arms + Math.log(r) * 1.7 - spin;
+              const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+              if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y);
+            }
+            ctx.stroke();
+          }
+          ctx.shadowBlur = 0;
+          // breathing core
+          const pulse = 0.5 + 0.5 * Math.sin(e * 0.0035);
+          const R = 26 + pulse * 26;
+          const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 2.2);
+          g.addColorStop(0, 'rgba(255,255,255,1)');
+          g.addColorStop(0.3, 'rgba(0,240,255,.8)');
+          g.addColorStop(1, 'rgba(255,43,214,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, R * 2.2, 0, TAU); ctx.fill();
+        },
+      };
+    },
+
     home: () => rainScene({
       chars: '01ABCDEF<>/\\=+*#░▒アイウエオカキクケコ'.split(''),
       colors: ['#00f0ff', '#ff2bd6', '#3a7bff', '#00f0ff'],
@@ -673,6 +720,21 @@
       o.start(); o.stop(actx.currentTime + dur);
     } catch (e) { /* audio is optional */ }
   }
+  function drone(sec) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const t = actx.currentTime, g = actx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.045, t + 1.5);
+      g.gain.setValueAtTime(0.045, t + sec - 1.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + sec);
+      g.connect(actx.destination);
+      [110, 110.7, 165, 220.4].forEach((f) => {
+        const o = actx.createOscillator();
+        o.type = 'sine'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(t + sec);
+      });
+    } catch (e) { /* audio is optional */ }
+  }
   const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* optional */ } };
 
   /* ------------------------------------------------------------------ */
@@ -706,7 +768,7 @@
       rest.textContent = text.slice(i);
       if (i % 3 === 0) beep(1400 + Math.random() * 400, 0.015, 'square', 0.008);
       if (i >= text.length) { clearInterval(typeTimer); onDone && onDone(); }
-    }, 24);
+    }, 34);
   }
 
   /* ------------------------------------------------------------------ */
@@ -728,8 +790,13 @@
     '> ENTROPY STABLE',
   ];
 
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let run = 0; // bumps on every new reading / reset, cancels stale timers
+  const TRANCE_LINES = ['LOOK INTO THE LIGHT', 'LET YOUR TIMELINE UNFOLD', `THE ORACLE SEES ${YEAR}`];
+  const LINE_MS = 1500, LINE_FADE_MS = 700, REVEAL_DELAY_MS = 2200;
+
   let holdStart = 0, holdRaf = 0, logIdx = 0, lastTick = 0, abortTimer = 0;
-  const setState = (s) => { app.dataset.state = s; document.body.classList.toggle('result', s === 'result'); };
+  const setState = (s) => { app.dataset.state = s; document.body.classList.toggle('result', s === 'result' || s === 'trance'); };
   const setStatus = (s) => { statusEl.textContent = s; };
 
   function setProgress(p) {
@@ -803,6 +870,7 @@
   }
 
   async function completeScan() {
+    const my = ++run;
     setState('decrypting');
     setStatus('DECRYPTING');
     buzz([30, 60, 120]);
@@ -813,11 +881,32 @@
     const pred = nextPrediction();
     await scramble(hint, 'DECRYPTING YOUR TIMELINE', 900);
     pushLog(`> SECTOR: ${pred.sector}`);
-    await new Promise((r) => setTimeout(r, 450));
-    showResult(pred);
+    await wait(500);
+    if (my !== run) return;
+    await trance(my);
+    if (my !== run) return;
+    showResult(pred, my);
   }
 
-  function showResult(pred) {
+  async function trance(my) {
+    const el = $('#tranceText');
+    el.classList.add('out');
+    setScene('trance');
+    setState('trance');
+    setStatus('TRANCE');
+    drone((TRANCE_LINES.length * (LINE_MS + LINE_FADE_MS) + 800) / 1000);
+    await wait(600);
+    for (const line of TRANCE_LINES) {
+      if (my !== run) return;
+      el.textContent = line;
+      el.classList.remove('out');
+      await wait(LINE_MS);
+      el.classList.add('out');
+      await wait(LINE_FADE_MS);
+    }
+  }
+
+  function showResult(pred, my = run) {
     const root = document.documentElement.style;
     root.setProperty('--accent', pred.accent);
     root.setProperty('--accent2', pred.accent2);
@@ -827,20 +916,35 @@
     $('#pCode').textContent = `PRX-${String(PREDICTIONS.indexOf(pred) + 1).padStart(3, '0')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     $('#pYear').textContent = `FORECAST // ${YEAR}`;
     const card = document.querySelector('.card');
+    const screen = document.querySelector('.screen-result');
     card.classList.remove('done');
+    screen.classList.remove('reveal', 'done');
     $('#pStat').textContent = '';
+    $('#pTyped').textContent = '';
+    $('#pRest').textContent = pred.text;
     const title = $('#pTitle');
-    scramble(title, pred.title, 700).then(() => {
-      typewrite(pred.text, () => {
-        card.classList.add('done');
-        $('#pStat').textContent = `PROBABILITY ${(rand(86, 99.4)).toFixed(1)}%  //  SECTOR ${pred.sector}`;
+    title.textContent = ''; title.dataset.text = '';
+    beep(220, 0.6, 'sine', 0.05);
+    // let the prediction's own animation play alone for a moment first
+    setTimeout(() => {
+      if (my !== run) return;
+      screen.classList.add('reveal');
+      beep(330, 0.3, 'sine', 0.04);
+      scramble(title, pred.title, 1100).then(() => {
+        if (my !== run) return;
+        typewrite(pred.text, () => {
+          card.classList.add('done');
+          screen.classList.add('done');
+          $('#pStat').textContent = `PROBABILITY ${(rand(86, 99.4)).toFixed(1)}%  //  SECTOR ${pred.sector}`;
+        });
       });
-    });
-    beep(220, 0.4, 'sine', 0.05);
+    }, REVEAL_DELAY_MS);
   }
 
   function goHome() {
+    run++;
     clearInterval(typeTimer);
+    document.querySelector('.screen-result').classList.remove('reveal', 'done');
     const root = document.documentElement.style;
     root.removeProperty('--accent');
     root.removeProperty('--accent2');
