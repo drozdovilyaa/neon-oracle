@@ -125,3 +125,14 @@ test('small talk respects mode and time of day', () => {
   const byText = Object.fromEntries(story.SMALL_TALK.map((u) => [u.text, u.when]));
   for (const s of w.says()) assert.ok([undefined, 'idle', 'night'].includes(byText[s.text]), s.text);
 });
+
+test('mood face is re-sent on every mode change (Nova resets her face when the app mode changes)', () => {
+  const w = world(); w.mind.setMode('idle');
+  w.mind.event({ type: 'spam' }); w.run(2000); w.mind.event({ type: 'spam' }); w.run(200);
+  assert.equal(w.log.filter((x) => x.k === 'base').at(-1).face, 'pout');
+  const n = w.log.length;
+  w.mind.setMode('dream');
+  const after = w.log.slice(n).filter((x) => x.k === 'base');
+  assert.equal(after.length, 1, 'base sent again after setMode');
+  assert.equal(after[0].face, 'pout');
+});

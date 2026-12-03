@@ -2,10 +2,10 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796310033';
-import { createMind } from './mind.js?v=1796310033';
-import * as story from './story.js?v=1796310033';
-import { startSenses, createTaps } from './senses.js?v=1796310033';
+import { Nova } from './nova.js?v=1796310705';
+import { createMind } from './mind.js?v=1796310705';
+import * as story from './story.js?v=1796310705';
+import { startSenses, createTaps } from './senses.js?v=1796310705';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -955,6 +955,8 @@ import { startSenses, createTaps } from './senses.js?v=1796310033';
     const done = lineDone; lineDone = null; if (done) done();
   }
   function showLine(text, say, onDone) {
+    // another voice is playing (her greeting): skip the words rather than show text she isn't saying
+    if (!lineDone && Audio.speaking) { if (onDone) onDone(); return; }
     if (lineDone || lineEl.classList.contains('show')) { endLine(); Audio.stopVoice(); } // a new line cuts the old one
     const my = ++lineToken;
     lineDone = onDone || (() => {});
@@ -991,7 +993,7 @@ import { startSenses, createTaps } from './senses.js?v=1796310033';
   };
   const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode, audioContext: () => Audio.context() });
   if (tracing) { window.__mind = mind; window.__senses = senses; }
-  if (params.get('debug') === '1') import('./debug.js?v=1796310033').then((m) => m.startDebug({ mind, senses }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796310705').then((m) => m.startDebug({ mind, senses }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1351,7 +1353,9 @@ import { startSenses, createTaps } from './senses.js?v=1796310033';
     for (const ev of taps.up(e.pointerId, performance.now())) mind.event(ev);
   };
   window.addEventListener('pointerup', tapUp, { capture: true });
-  window.addEventListener('pointercancel', tapUp, { capture: true });
+  // iOS can cancel a held pointer: the touch on her lives on, and touchend is the real lift (as for the scan)
+  window.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (t) for (const id of onNova) taps.move(id, t.clientX, t.clientY); }, { capture: true, passive: true });
+  window.addEventListener('touchend', (e) => { if (e.touches.length === 0) for (const id of [...onNova]) tapUp({ pointerId: id }); }, { capture: true });
 
   // Dreaming: a swipe (or a tap) elsewhere wakes the oracle. Sound can only be unlocked when the finger
   // lifts, so the greeting is spoken at the end of the waking gesture.

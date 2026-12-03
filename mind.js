@@ -131,7 +131,8 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
   function setMode(m) {
     if (m === S.mode) return;
     S.mode = m; storyQ = null;
-    if (m === 'dream' || m === 'idle') { S.nextBody = now() + between(BODY); updateBase(); }
+    // Nova.setMode resets her face, so the mood face is always sent again
+    if (m === 'dream' || m === 'idle') { S.nextBody = now() + between(BODY); S.base = ''; updateBase(); }
   }
 
   return {
