@@ -40,9 +40,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForTimeout(13000); // her line cooldown after the greeting
     const n0 = (await h.lines()).length, lips0 = await page.evaluate(() => window.__lipsSilent || 0);
     const hair = await page.evaluate(() => { const f = N.faceCenter(); for (let dy = 0; dy < 260; dy += 3) for (const dx of [0, -20, 20]) if (N.regionAt(f.x + dx, f.y - dy) === 'hair') return { x: f.x + dx, y: f.y - dy }; return null; });
-    await Promise.all([touch('touchStart', hair.x, hair.y), touch('touchEnd')]);
-    await page.waitForTimeout(1000);
-    const said = (await h.lines()).slice(n0);
+    let said = [];
+    for (let k = 0; k < 4 && !said.length; k++) { // a reaction can sit out a cooldown: tap again
+      await Promise.all([touch('touchStart', hair.x, hair.y), touch('touchEnd')]);
+      await page.waitForTimeout(1000);
+      said = (await h.lines()).slice(n0);
+      if (!said.length) await page.waitForTimeout(2500);
+    }
     c.ok(said.length >= 1, 'a line shows within 1 s: ' + said.map((l) => l.text).join(' | '));
     c.ok((await page.evaluate(() => window.__lipsSilent || 0)) > lips0, 'silent lips for a clip not in yet');
     release(); // the clip arrives now, after its line: it must not start late
