@@ -991,6 +991,7 @@ import { startSenses, createTaps } from './senses.js?v=1796296615';
   };
   const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode, audioContext: () => Audio.context() });
   if (tracing) { window.__mind = mind; window.__senses = senses; }
+  if (params.get('debug') === '1') import('./debug.js?v=1796296615').then((m) => m.startDebug({ mind, senses }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
