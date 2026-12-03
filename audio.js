@@ -331,11 +331,22 @@
     const token = playToken;
     manifest.then(() => { if (!muted && token === playToken) playClip(text); }); // the line list may still be loading
   }
-  // idle whispers: only if audio is already unlocked, never over other speech
-  // returns true if the whisper is voiced; onEnd fires when the clip has finished (or was cut)
-  function whisper(text, onEnd) {
+  // one of Nova's lines (mind.js): only if audio is already unlocked, never over other speech.
+  // Returns true if it is voiced; onEnd fires when the clip has finished (or was cut). soft: quieter, music not ducked.
+  function line(text, onEnd, { soft = false } = {}) {
     if (muted || voiceSrc || !ctx || ctx.state !== 'running') return false;
-    return playClip(text, onEnd, { gain: 0.6, soft: true });
+    return playClip(text, onEnd, soft ? { gain: 0.6, soft: true } : { gain: 0.9 });
+  }
+
+  // radio static: tapping her earpiece
+  function crackle() {
+    if (!ensure()) return;
+    const t = ctx.currentTime, n = noise(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.8;
+    g.gain.setValueAtTime(0.0001, t);
+    for (let i = 0; i < 6; i++) g.gain.setValueAtTime(i % 2 ? 0.0001 : 0.06, t + i * 0.04);
+    g.gain.setValueAtTime(0.0001, t + 0.25);
+    n.connect(f).connect(g).connect(sfxBus); n.start(t); n.stop(t + 0.26);
   }
 
   // Call from a real tap/click (iOS ignores touchstart and long presses); the app calls it on every early gesture.
@@ -373,7 +384,9 @@
   }
 
   window.NeonAudio = {
-    unlock, tone, boom, fail, fanfare, powerUp, music, speak, whisper,
+    unlock, tone, boom, fail, fanfare, powerUp, crackle, music, speak, line,
+    context: ensure, // the AudioContext (senses.js reads the microphone through it)
+    get speaking() { return !!voiceSrc; },
     set onSpeech(fn) { hooks.speech = fn; },
     set onLevel(fn) { hooks.level = fn; },
     set onWord(fn) { hooks.word = fn; },

@@ -934,36 +934,49 @@ import { Nova } from './nova.js?v=1796296615';
   const HINT_IDLE = 'PLACE YOUR FINGER ON THE SCANNER';
   const novaEl = $('#nova');
   const IDLE_MS = (parseFloat(params.get('idle')) || 5) * 1000; // back to dreaming after this long without any action
-  const whisperEl = $('#whisper');
-  let whisperTimer = 0, idleT = 0, lastLookT = 0;
+  const lineEl = $('#line');
+  let lineTimer = 0, idleT = 0, lastLookT = 0;
 
-  // one whisper at a time: the text stays exactly as long as her voice (or a reading time when silent)
-  let whispering = false, whisperToken = 0;
-  function endWhisper() {
-    whisperToken++; whispering = false;
-    clearTimeout(whisperTimer);
-    whisperEl.classList.remove('show'); app.classList.remove('whispering');
+  // Nova's lines (mind.js): one at a time; the text stays exactly as long as her voice (or a reading time when
+  // silent: muted, audio still locked, or no clip yet). onDone is always called once, also when a line is cut.
+  let lineToken = 0, lineDone = null;
+  const tracing = params.get('test') === '1' || params.get('debug') === '1';
+  if (tracing) window.__lines = [];
+  function endLine() {
+    lineToken++;
+    clearTimeout(lineTimer);
+    lineEl.classList.remove('show'); app.classList.remove('speaking-line');
+    if (tracing && window.__lines.length) { const l = window.__lines[window.__lines.length - 1]; if (l.off == null) l.off = performance.now(); }
+    const done = lineDone; lineDone = null; if (done) done();
   }
-  function whisper(text) {
-    if (whispering || !app.classList.contains('dreaming')) return false;
-    whispering = true;
-    const my = ++whisperToken;
-    whisperEl.textContent = text;
-    whisperEl.style.top = `${hint.offsetTop - 6}px`; // speaks where the wake hint sits (hint hides meanwhile)
-    whisperEl.classList.add('show');
-    app.classList.add('whispering');
+  function showLine(text, say, onDone) {
+    if (lineDone || lineEl.classList.contains('show')) { endLine(); Audio.stopVoice(); } // a new line cuts the old one
+    const my = ++lineToken;
+    lineDone = onDone || (() => {});
+    lineEl.textContent = text;
+    lineEl.style.top = `${hint.offsetTop - 6}px`; // she speaks where the hint sits (the hint hides meanwhile)
+    lineEl.classList.add('show');
+    app.classList.add('speaking-line');
+    if (tracing) window.__lines.push({ text, on: performance.now(), off: null });
     const shownAt = performance.now(), readMs = 1400 + text.length * 35; // long enough to read, even for short lines
     const finish = () => {
-      if (my !== whisperToken) return;
-      clearTimeout(whisperTimer);
-      whisperTimer = setTimeout(() => { if (my === whisperToken) endWhisper(); }, Math.max(500, readMs - (performance.now() - shownAt)));
+      if (my !== lineToken) return;
+      clearTimeout(lineTimer);
+      lineTimer = setTimeout(() => { if (my === lineToken) endLine(); }, Math.max(500, readMs - (performance.now() - shownAt)));
     };
-    const voiced = Audio.whisper(text, finish);
-    if (!voiced) { const ms = Math.min(2400, 500 + text.length * 70); Nova.say(ms - 300); whisperTimer = setTimeout(finish, ms); }
-    else whisperTimer = setTimeout(finish, 6000); // safety net if the clip never reports its end
-    return true;
+    const voiced = Audio.line(text, finish, { soft: app.classList.contains('dreaming') });
+    if (!voiced) { const ms = Math.min(2400, 500 + text.length * 70); Nova.say(ms - 300); lineTimer = setTimeout(finish, ms); }
+    else lineTimer = setTimeout(finish, 12000); // safety net if the clip never reports its end
   }
-  Nova.init(novaEl, { onWhisper: whisper }); // Nova asks; returns whether she may (one at a time, only while dreaming)
+  Nova.init(novaEl);
+  const actor = {
+    say: showLine,
+    feel: (name, ms) => Nova.feel(name, ms),
+    sign: (k) => Nova.act('sign', k),
+    base: (face, amt) => Nova.setBase(face, amt),
+    act: (name, data) => { if (name === 'crackle') Audio.crackle(); Nova.act(name, data); },
+  };
+  if (tracing) window.__actor = actor;
   Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -982,7 +995,7 @@ import { Nova } from './nova.js?v=1796296615';
     idleT = 0;
     if (!app.classList.contains('dreaming')) return;
     app.classList.remove('dreaming');
-    if (whispering) { endWhisper(); Audio.stopVoice(); } // voice and text go together
+    if (lineDone) { endLine(); Audio.stopVoice(); } // voice and text go together
     hint.classList.remove('error');
     hint.textContent = HINT_IDLE;
     setIntensity(1);
