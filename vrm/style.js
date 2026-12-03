@@ -1,5 +1,5 @@
 // Restyles the stock VRM sample into Nova: black bob with blue sheen, light-blue eyes, dark top with neon,
-// plus a cyber headset, a choker, a cheek trace, a forehead chip and a floating halo — all done at runtime.
+// plus cyber earpieces, a choker, a cheek trace, a forehead chip and a floating halo — all done at runtime.
 import * as THREE from 'three';
 
 // colourise a texture by luminance: dark → lo, bright → hi (keeps the original shading and line art)
@@ -90,7 +90,7 @@ export function styleNova(vrm) {
   const acc = new THREE.Group(); acc.quaternion.copy(upright(head)); head.add(acc);
   const nAcc = new THREE.Group(); nAcc.quaternion.copy(upright(neck)); neck.add(nAcc);
 
-  // headset earpieces + mic
+  // headset earpieces
   const ringMat = neon(0x00e5ff), dark = new THREE.MeshStandardMaterial({ color: 0x14122a, metalness: 0.6, roughness: 0.35 });
   for (const s of [-1, 1]) {
     const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.02, 24), dark);
@@ -98,10 +98,6 @@ export function styleNova(vrm) {
     const led = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.0035, 8, 32), ringMat);
     led.rotation.y = Math.PI / 2; led.position.set(s * 0.099, 0.06, 0.0); acc.add(led);
   }
-  const mic = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(0.08, 0.05, 0.0), new THREE.Vector3(0.075, 0.0, 0.06), new THREE.Vector3(0.03, -0.015, 0.085)), 16, 0.003, 6), ringMat);
-  acc.add(mic);
-  const micTip = new THREE.Mesh(new THREE.SphereGeometry(0.006, 12, 8), neon(0xff2bd6)); micTip.position.set(0.03, -0.015, 0.085); acc.add(micTip);
 
   // forehead chip ("third eye") and a glowing trace under her left eye
   const chip = new THREE.Mesh(new THREE.OctahedronGeometry(0.008), neon(0xff2bd6)); chip.scale.set(0.8, 1.4, 0.4); chip.position.set(0, 0.105, 0.088); acc.add(chip);
