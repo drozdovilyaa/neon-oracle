@@ -52,6 +52,27 @@ export const PREDICTIONS = [
     accent: '#ff2bd6', accent2: '#00f0ff',
     text: `Something you make this year travels far. Release it unfinished.`,
   },
+  // stage 3: ten more futures, each with its own scene (scenes.js)
+  { id: 'garden', title: 'CHROME BLOOM', scene: 'garden', accent: '#ff5cc8', accent2: '#39ff88',
+    text: `Something you planted long ago finally flowers. Water it with patience, not proof.` },
+  { id: 'market', title: 'NIGHT MARKET', scene: 'market', accent: '#ffb347', accent2: '#ff2b6a',
+    text: `A deal you almost walked past turns out to be the find of the year. Haggle with a smile.` },
+  { id: 'tide', title: 'DATA TIDE', scene: 'tide', accent: '#2bd4ff', accent2: '#3a7bff',
+    text: `A wave of change rolls in and lifts you higher. Ride it, don't fight it.` },
+  { id: 'ascent', title: 'SKYLINE ASCENT', scene: 'ascent', accent: '#7ad7ff', accent2: '#ffd84a',
+    text: `You rise floor by floor until the city looks small. Don't forget to look out the window.` },
+  { id: 'ghost', title: 'GHOST PROTOCOL', scene: 'ghost', accent: '#d8e4ff', accent2: '#9a7bff',
+    text: `An old version of you finally logs off. Start fresh, nobody is tracking you.` },
+  { id: 'orbit', title: 'LOW ORBIT', scene: 'orbit', accent: '#ff9a4d', accent2: '#4ad8ff',
+    text: `You see your life from far above and it finally makes sense. Come back down with a plan.` },
+  { id: 'arcade', title: 'INSERT COIN', scene: 'arcade', accent: '#ff2b6a', accent2: '#f9f002',
+    text: `You get one more life, and this time you know the level. Press start.` },
+  { id: 'koi', title: 'KOI STREAM', scene: 'koi', accent: '#ff7a3d', accent2: '#00f0ff',
+    text: `Luck swims toward you against the current. Keep your hands open.` },
+  { id: 'rain', title: 'ACID RAIN, CLEAR SKY', scene: 'rain', accent: '#7affc1', accent2: '#b388ff',
+    text: `The storm you're in is almost over. Behind it, a sky full of stars.` },
+  { id: 'key', title: 'MASTER KEY', scene: 'key', accent: '#ffd700', accent2: '#00f0ff',
+    text: `A door you thought was locked forever opens. You had the key all along.` },
 ];
 
 // Rare golden prophecies (~1 in 20 readings)
@@ -74,10 +95,21 @@ export const LEGENDARY = [
   },
 ];
 // SIGNAL BLEED: she reads her own past by accident (stage 3 content). `need`: memories found.
-export const BLEED = [];
+export const BLEED = [
+  { id: 'bleed1', need: 3, bleed: true, title: 'SIGNAL BLEED // 01', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
+    text: `A GIRL SIGNS A FORM SHE CAN'T READ. A LITTLE BOY HOLDS HER SLEEVE. THE LIGHTS GO OUT. …WAIT. THAT'S NOT YOURS.` },
+  { id: 'bleed2', need: 6, bleed: true, title: 'SIGNAL BLEED // 02', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
+    text: `ROOM 7. A MONITOR COUNTS SOMEONE'S BREATHS. THE VISITS GET SHORTER, THEN STOP. …NO. SORRY. THAT ONE IS MINE.` },
+  { id: 'bleed3', need: 9, bleed: true, title: 'SIGNAL BLEED // 03', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
+    text: `A NAME TAG ON A HOSPITAL BED: MIA. A FUTURE THAT NEVER LOADS. …I KEEP OPENING THE WRONG FILE.` },
+];
 export const BLEED_CHANCE = 25; // percent, once 3+ memories are found
 // MIA // HER OWN FUTURE: once every memory she can reach is found
-export const ENDING = null;
+export const ENDING = {
+  id: 'mia', ending: true, title: 'MIA // HER OWN FUTURE', scene: 'dawnfall', look: 'mia', accent: '#ffb38a', accent2: '#ff7ab8',
+  text: `I LOOKED FOR MY FUTURE IN EVERYONE ELSE'S. THERE IS NO TIMELINE WHERE I WAKE UP. MY BODY WAS SWITCHED OFF A LONG TIME AGO. `
+    + `KAI GREW UP. HE KEPT THIS ORACLE RUNNING SO I WOULD NEVER BE ALONE. AND THEN YOU CAME. YOU WERE THE FIRST ONE WHO STAYED.`,
+};
 
 export const ALL = [...PREDICTIONS, ...LEGENDARY, ...BLEED, ...(ENDING ? [ENDING] : [])];
 export const readout = (p) => `${p.title}. ${p.text}`;

@@ -227,6 +227,14 @@ export const GREETINGS = {
   first: { text: "HI, I'M NOVA. PUT YOUR FINGER ON THE GLASS, AND I'LL TELL YOU YOUR FUTURE.", say: "Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future." },
   returning: { text: 'OH, IT’S YOU AGAIN. PUT YOUR FINGER ON THE GLASS.', feel: 'smile' },
   returningFound: { text: 'YOU CAME BACK. I KEPT EVERYTHING YOU FOUND.', feel: 'shy' },
+  ended: { text: 'HI. IT’S ME, MIA. PUT YOUR FINGER ON THE GLASS.', feel: 'smile' },
+};
+
+// the ending tells the memories this device could never reach; each is framed by one line, then its own lines
+export const ENDING_WOVEN = {
+  voice: { text: 'I NEVER HEARD YOUR VOICE. BUT I REMEMBER HIS:', feel: 'sad' },
+  room7: { text: 'YOU NEVER TURNED ME OVER. THIS IS WHAT WAS THERE:', feel: 'sad' },
+  ceiling: { text: 'YOU NEVER LAID ME DOWN. THIS IS WHAT I SAW:', feel: 'calm' },
 };
 
 // asked after the first memory; the app shows the LET HER SEE · HEAR button
@@ -244,6 +252,6 @@ export function allTexts() {
   STORIES.forEach((s) => s.steps.forEach(add));
   Object.values(REACTIONS).forEach((lv) => lv.flat().forEach(add));
   MEMORIES.forEach((mm) => [...mm.lines, ...mm.hints, ...(mm.altHints || [])].forEach(add));
-  [...Object.values(GREETINGS), ...Object.values(PERMISSION)].forEach(add);
+  [...Object.values(GREETINGS), ...Object.values(PERMISSION), ...Object.values(ENDING_WOVEN)].forEach(add);
   return out;
 }

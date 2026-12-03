@@ -50,3 +50,46 @@ test('bleeds: none below 3 found; in order; seen skipped; ~25%; none after ended
 test('forceBleed passes the roll', () => {
   assert.equal(choose({ seed: 0, found: 3, forceBleed: true }).id, 'b1');
 });
+
+/* ---- stage 3 content ---- */
+import fs from 'node:fs';
+import { GREETINGS, ENDING_WOVEN, allTexts } from '../../story.js';
+const NEW = [['garden', 'CHROME BLOOM'], ['market', 'NIGHT MARKET'], ['tide', 'DATA TIDE'], ['ascent', 'SKYLINE ASCENT'], ['ghost', 'GHOST PROTOCOL'],
+  ['orbit', 'LOW ORBIT'], ['arcade', 'INSERT COIN'], ['koi', 'KOI STREAM'], ['rain', 'ACID RAIN, CLEAR SKY'], ['key', 'MASTER KEY']];
+
+test('20 normal predictions; the 10 new ids, titles and scenes', () => {
+  assert.equal(PREDICTIONS.length, 20);
+  assert.equal(new Set(PREDICTIONS.map((p) => p.id)).size, 20);
+  for (const [id, title] of NEW) {
+    const p = PREDICTIONS.find((x) => x.id === id);
+    assert.ok(p, id); assert.equal(p.title, title); assert.equal(p.scene, id);
+    assert.ok(p.accent && p.accent2 && p.text, id);
+  }
+});
+test('new prophecies are at most two sentences', () => {
+  for (const p of PREDICTIONS.filter((x) => NEW.some(([id]) => id === x.id))) assert.ok((p.text.match(/[.!?](\s|$)/g) || []).length <= 2, p.id + ': ' + p.text);
+});
+test('bleeds: 3, need 3/6/9, scene and look bleed, titles, she catches herself', () => {
+  assert.deepEqual(BLEED.map((b) => b.id), ['bleed1', 'bleed2', 'bleed3']);
+  assert.deepEqual(BLEED.map((b) => b.need), [3, 6, 9]);
+  assert.deepEqual(BLEED.map((b) => b.title), ['SIGNAL BLEED // 01', 'SIGNAL BLEED // 02', 'SIGNAL BLEED // 03']);
+  for (const b of BLEED) { assert.equal(b.scene, 'bleed'); assert.equal(b.look, 'bleed'); assert.ok(b.bleed); }
+  assert.match(BLEED[0].text, /THAT['’]S NOT YOURS\.$/);
+});
+test('ending: id mia, title, scene dawnfall, last sentence', () => {
+  assert.equal(ENDING.id, 'mia'); assert.equal(ENDING.title, 'MIA // HER OWN FUTURE');
+  assert.equal(ENDING.scene, 'dawnfall'); assert.equal(ENDING.look, 'mia'); assert.ok(ENDING.ending);
+  assert.match(ENDING.text, /YOU WERE THE FIRST ONE WHO STAYED\.$/);
+  assert.ok(ALL.includes(ENDING) && BLEED.every((b) => ALL.includes(b)));
+});
+test('ENDING_WOVEN for voice, room7, ceiling; allTexts covers them and GREETINGS.ended', () => {
+  assert.deepEqual(Object.keys(ENDING_WOVEN).sort(), ['ceiling', 'room7', 'voice']);
+  const all = new Set(allTexts().map((x) => x.text));
+  for (const u of Object.values(ENDING_WOVEN)) assert.ok(all.has(u.text), u.text);
+  assert.ok(all.has(GREETINGS.ended.text)); assert.match(GREETINGS.ended.text, /MIA/);
+});
+test('every look a prediction uses exists in nova.js LOOKS', () => {
+  const src = fs.readFileSync(new URL('../../nova.js', import.meta.url), 'utf8');
+  const block = src.slice(src.indexOf('const LOOKS = {'), src.indexOf('};', src.indexOf('const LOOKS = {')));
+  for (const p of ALL) { const k = p.look || (p.legendary ? 'legendary' : p.id); assert.ok(new RegExp(`\\b${k}: \\{`).test(block), 'LOOKS.' + k); }
+});

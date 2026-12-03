@@ -57,6 +57,19 @@ const LOOKS = {
   change: { face: 'surprised', feel: 'excited', first: 'shock', c: '#d8c8ff', i: '#c94bff' },
   creativity: { face: 'hum', feel: 'hum', sign: 'note', c: '#ff4fd8', i: '#ff6ae0' },
   legendary: { face: 'joy', feel: 'love', sign: 'sparkle', c: '#ffe066', i: '#ffc400' },
+  garden: { face: 'smile', feel: 'hum', sign: 'note', c: '#ff7ad8', i: '#39ff88' },
+  market: { face: 'smug', feel: 'fang', sign: 'sparkle', c: '#ffb347', i: '#ff8a3d' },
+  tide: { face: 'calm', feel: 'smile', c: '#4ad8ff', i: '#2bb4ff' },
+  ascent: { face: 'excited', feel: 'joy', sign: 'sparkle', c: '#7ad7ff', i: '#ffd84a' },
+  ghost: { face: 'calm', feel: 'thinking', first: 'thinking', c: '#d8e4ff', i: '#a89bff' },
+  orbit: { face: 'surprised', feel: 'excited', first: 'surprised', c: '#ff9a4d', i: '#4ad8ff' },
+  arcade: { face: 'fang', feel: 'giggle', wink: true, sign: 'note', c: '#ff2b6a', i: '#f9f002' },
+  koi: { face: 'smile', feel: 'love', sign: 'heart', c: '#ff7a3d', i: '#ffa04d' },
+  rain: { face: 'calm', feel: 'smile', first: 'sad', c: '#7affc1', i: '#b388ff' },
+  key: { face: 'smug', feel: 'realize', first: 'thinking', sign: 'sparkle', c: '#ffd700', i: '#ffc400' },
+  // her own past bleeding through; and her own future
+  bleed: { face: 'sad', feel: 'shock', first: 'shock', c: '#ff2b4a', i: '#ff3355' },
+  mia: { face: 'smile', feel: 'love', first: 'sad', sign: 'heart', c: '#ffb38a', i: '#ff9ac8' },
 };
 
 /* ---------------- state (valid before the model has loaded) ---------------- */
