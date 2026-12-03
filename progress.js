@@ -40,6 +40,9 @@ export function createProgress({ memories, storage, now = Date.now, key = 'neon-
     get visits() { return d.visits; },
     get ended() { return d.ended; },
     get media() { return d.media; },
+    get seenBleed() { return [...d.seenBleed]; },
+    markBleed(id) { if (!d.seenBleed.includes(id)) { d.seenBleed.push(id); save(); } },
+    setEnded() { d.ended = true; save(); },
     has, canUnlock,
     // force: debug only, skips the unlock order
     add(id, force = false) {

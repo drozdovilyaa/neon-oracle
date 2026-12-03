@@ -73,3 +73,16 @@ test('a localStorage whose lookup throws (storage blocked): no throw, works in m
     if (desc) Object.defineProperty(globalThis, 'localStorage', desc); else delete globalThis.localStorage;
   }
 });
+
+test('markBleed persists and is idempotent; seenBleed is a copy', () => {
+  const s = store(); const p = mk(s);
+  p.markBleed('bleed1'); p.markBleed('bleed1'); p.seenBleed.push('x');
+  assert.deepEqual(mk(s).seenBleed, ['bleed1']);
+});
+test('setEnded persists', () => {
+  const s = store(); mk(s).setEnded(); assert.equal(mk(s).ended, true);
+});
+test('reset clears ended and seenBleed', () => {
+  const s = store(); const p = mk(s); p.markBleed('bleed1'); p.setEnded(); p.reset();
+  assert.equal(p.ended, false); assert.deepEqual(p.seenBleed, []); assert.equal(mk(s).ended, false);
+});
