@@ -14,7 +14,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const held = [];
   const release = () => held.splice(0).forEach((r) => r.fallback().catch(() => {}));
   const holdClips = (except = greetId) => (ctx) => ctx.route(/\/voice\/[^/]+\.mp3/, (r) => {
-    if (except && r.request().url().includes(`/${except}.mp3`)) return r.fallback();
+    if ([].concat(except || []).some((id) => r.request().url().includes(`/${id}.mp3`))) return r.fallback();
     held.push(r);
   });
   const slowClips = (ms) => (ctx) => ctx.route(/\/voice\/[^/]+\.mp3/, async (r) => { await sleep(ms); r.fallback().catch(() => {}); });
@@ -61,7 +61,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   const { STARTER } = await import(path.join(ROOT, 'voice-plan.js'));
-  const starter = STARTER(story);
+  const { ALL, readout } = await import(path.join(ROOT, 'predictions.js'));
+  const now = new Date(), YEAR = now.getFullYear() + (now.getMonth() >= 8 ? 1 : 0);
+  const starter = STARTER(story, YEAR), starterIds = starter.map((t) => manifest[norm(t)]);
   const bootText = (page) => page.evaluate(() => { const b = document.querySelector('#boot'); return b ? b.textContent.replace(/\s+/g, ' ').trim() : ''; });
   const bootGone = (page) => page.evaluate(() => { const b = document.querySelector('#boot'); return !b || b.classList.contains('gone') || getComputedStyle(b).display === 'none'; });
   const errorsBut = (h, ok) => h.errors.filter((e) => !ok.some((r) => r.test(e)));
@@ -120,6 +122,53 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     c.ok((await page.evaluate(() => document.querySelector('#pTitle').textContent)) === 'KOI STREAM', '?p=koi with clips held');
     c.ok(await bootGone(page), '?p=koi: boot screen gone');
     release(); await h.close();
+  }
+
+  // 7. final review I-1: taps and keys on the loading screen do nothing behind it
+  {
+    const h = await open('?test=1&reset=1', { waitReady: false, before: (ctx) => ctx.route(/nova\.vrm/, async (r) => { await sleep(6000); r.fallback(); }) }); const { page, touch } = h;
+    await page.waitForSelector('#boot');
+    await page.waitForTimeout(800);
+    await Promise.all([touch('touchStart', 195, 420), touch('touchEnd')]);
+    await page.keyboard.press('Space');
+    await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 40000 }).catch(() => {});
+    c.ok((await page.evaluate(() => window.__greeting)) === undefined, 'no greeting used up under the loading screen');
+    c.ok((await page.evaluate(() => __mind.state.greeted)) === false, 'mind not greeted under the loading screen');
+    c.ok((await page.evaluate(() => document.querySelector('#app').dataset.state)) === 'idle', 'no reading started under it: ' + await page.evaluate(() => document.querySelector('#app').dataset.state));
+    await wake(h);
+    c.ok((await page.evaluate(() => window.__greeting)) === story.GREETINGS.first.say, 'she greets on the real wake');
+    await h.close();
+  }
+
+  // 8. final review I-2: the chosen prophecy's clip is fetched as soon as the scan starts
+  {
+    const asked = [];
+    const h = await open('?test=1&reset=1', { before: holdClips(starterIds) }); const { page, touch } = h;
+    page.on('request', (q) => { const m = q.url().match(/\/voice\/([^/?]+)\.mp3/); if (m) asked.push(m[1]); });
+    await wake(h);
+    const pad = await page.locator('#pad').boundingBox(), x = pad.x + pad.width / 2, y = pad.y + pad.height / 2;
+    await touch('touchStart', x, y); await page.waitForTimeout(3400); await touch('touchEnd');
+    await page.waitForFunction(() => document.querySelector('#app').dataset.state === 'result', null, { timeout: 30000 });
+    const askedByResult = [...asked]; // she reads the prophecy 3 s later: it must have been asked for before that
+    await page.waitForFunction((titles) => titles.includes(document.querySelector('#pTitle').textContent), ALL.map((p) => p.title), { timeout: 10000 }).catch(() => {});
+    const title = await page.evaluate(() => document.querySelector('#pTitle').textContent), pred = ALL.find((p) => p.title === title);
+    const id = pred && manifest[norm(readout(pred))];
+    c.ok(id && askedByResult.includes(id), 'readout clip requested during the scan: ' + title);
+    release(); await h.close();
+  }
+
+  // 9. final review I-3: a starter clip that never answers doesn't stop the rest from loading
+  {
+    const h = await open('?test=1&reset=1', { waitReady: false, before: (ctx) => ctx.route(new RegExp(`/voice/${greetId}\\.mp3`), () => {}) }); const { page } = h;
+    const t0 = Date.now();
+    await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 40000 }).catch(() => {});
+    c.ok(Date.now() - t0 < 22000, 'hung starter clip: hands over before the 25 s cap (' + Math.round((Date.now() - t0) / 1000) + ' s)');
+    const { voiceOrder } = await import(path.join(ROOT, 'voice-plan.js'));
+    const order = voiceOrder({ story, readouts: ALL.map(readout), year: YEAR });
+    const later = order[starter.length + 2]; // queued behind the starter pack
+    await page.waitForFunction((t) => NeonAudio.hasClip(t), later, { timeout: 20000 }).catch(() => {});
+    c.ok(await page.evaluate((t) => NeonAudio.hasClip(t), later), 'background loading carried on');
+    await h.close();
   }
 
   c.done();

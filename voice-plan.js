@@ -8,21 +8,23 @@ const texts = (units) => units.map((u) => u.text).filter(Boolean);
 export const TRANCE_LINES = (year) => ['LOOK INTO MY EYES', 'LET YOUR TIMELINE UNFOLD', `I SEE ${year}`];
 export const APP_LINES = (year) => [...TRANCE_LINES(year), 'Voice online.'];
 
-// ~10 clips worth waiting for: how she greets you, asks to see you, her first memory, and a few taps on her
-export function STARTER(story) {
+// ~15 clips worth waiting for: how she greets you, asks to see you, her first memory, a few taps on her, and the
+// trance lines of a first scan (its prophecy is fetched when the scan starts)
+export function STARTER(story, year) {
   const firstTap = (k) => texts((story.REACTIONS[k] || [])[0] || [])[0];
   return [
     ...texts(Object.values(story.GREETINGS)),
     ...texts(Object.values(story.PERMISSION)),
     ...texts(story.MEMORIES.find((m) => m.tier === 'first').lines),
     ...['tap:hair', 'tap:forehead', 'tap:cheek'].map(firstTap),
+    ...(year ? APP_LINES(year) : []),
   ].filter(Boolean);
 }
 
 export function voiceOrder({ story, readouts, year }) {
   const seen = new Set(), out = [];
   const add = (t) => { if (t && !seen.has(norm(t))) { seen.add(norm(t)); out.push(t); } };
-  STARTER(story).forEach(add);
+  STARTER(story, year).forEach(add);
   Object.values(story.REACTIONS).forEach((lv) => texts(lv.flat()).forEach(add));
   story.MEMORIES.forEach((m) => texts([...m.hints, ...(m.altHints || [])]).forEach(add));
   story.MEMORIES.forEach((m) => texts(m.lines).forEach(add));

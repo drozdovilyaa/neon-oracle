@@ -2,15 +2,15 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796325416';
-import { createMind } from './mind.js?v=1796325416';
-import * as story from './story.js?v=1796325416';
-import { startSenses, createTaps } from './senses.js?v=1796325416';
-import { createProgress } from './progress.js?v=1796325416';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796325416';
-import { createLayers } from './layers.js?v=1796325416';
-import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796325416';
-import { makeScenes } from './scenes.js?v=1796325416';
+import { Nova } from './nova.js?v=1796326710';
+import { createMind } from './mind.js?v=1796326710';
+import * as story from './story.js?v=1796326710';
+import { startSenses, createTaps } from './senses.js?v=1796326710';
+import { createProgress } from './progress.js?v=1796326710';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796326710';
+import { createLayers } from './layers.js?v=1796326710';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796326710';
+import { makeScenes } from './scenes.js?v=1796326710';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -18,6 +18,8 @@ import { makeScenes } from './scenes.js?v=1796325416';
   const pick = (arr) => arr[(Math.random() * arr.length) | 0];
 
   const app = $('#app');
+  let booting = true; // the loading screen is up: no input, no idle timer (see boot())
+  app.inert = true;
   const cv = $('#fx');
   const ctx = cv.getContext('2d');
   const ov = $('#ov');          // overlay canvas: particles, shockwave, flash (above the UI)
@@ -965,7 +967,7 @@ import { makeScenes } from './scenes.js?v=1796325416';
   };
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796325416').then((m) => m.startDebug({ mind, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796326710').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1190,6 +1192,7 @@ import { makeScenes } from './scenes.js?v=1796325416';
       found: progress.found.length, seenBleed: progress.seenBleed, ended: progress.ended, endingReady: mind.endingReady(),
       forceBleed: tracing && window.__forceBleed === true,
     });
+    Audio.want(readout(pred)); // ~5 s of decrypt and trance before she reads it: enough to fetch its clip
     setIntensity(8);
     // she gasps as your print streams into her
     Nova.setMode('absorb');
@@ -1333,6 +1336,13 @@ import { makeScenes } from './scenes.js?v=1796325416';
   /* ------------------------------------------------------------------ */
   /* Input                                                               */
   /* ------------------------------------------------------------------ */
+  // under the loading screen nothing reaches the app (no greeting used up, no reading started); a tap still
+  // unlocks audio for iOS. Registered first, so it runs before every other window listener.
+  ['pointerdown', 'pointermove', 'pointerup', 'touchstart', 'touchmove', 'touchend', 'click', 'keydown', 'keyup'].forEach((ev) => window.addEventListener(ev, (e) => {
+    if (!booting || (e.target && e.target.closest && e.target.closest('#nova-debug'))) return; // the ?debug panel always works
+    if (ev === 'touchend' || ev === 'click' || ev === 'keydown') Audio.unlock();
+    e.stopImmediatePropagation();
+  }, { capture: true }));
   pad.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (app.classList.contains('dreaming')) return;
@@ -1505,18 +1515,17 @@ import { makeScenes } from './scenes.js?v=1796325416';
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
   // percent = 70 % model + 10 % line lists + 20 % starter clips, never going back; shown 0.4–25 s
-  let booting = true; // the idle timer waits for the loading screen
   const BOOT_MIN_MS = 400, BOOT_MAX_MS = 25000, BOOT_FADE_MS = 600;
   function boot({ clips = true } = {}) {
     const el = $('#boot');
-    if (!el) { booting = false; return Promise.resolve(); }
+    if (!el) { booting = false; app.inert = false; return Promise.resolve(); }
     const num = el.querySelector('b'), bar = el.querySelector('.boot-bar');
     const shownAt = performance.now(), B = { shownAt, readyAt: 0, doneAt: 0, pct: 0 };
     if (tracing) window.__boot = B;
     let model = false, lists = false, clipPart = clips ? 0 : 1;
     Nova.whenLoaded.then(() => { model = true; }); // a failed model counts as done (NO SIGNAL)
     Audio.manifestReady.then(() => { lists = true; });
-    if (clips) Audio.preload(STARTER(story), (n, total) => { clipPart = n / total; }).then(() => { clipPart = 1; });
+    if (clips) Audio.preload(STARTER(story, YEAR), (n, total) => { clipPart = n / total; }).then(() => { clipPart = 1; });
     return new Promise((resolve) => {
       const step = () => {
         const t = performance.now();
@@ -1528,7 +1537,7 @@ import { makeScenes } from './scenes.js?v=1796325416';
         if ((ready && t - shownAt >= BOOT_MIN_MS) || t - shownAt >= BOOT_MAX_MS) {
           B.doneAt = t;
           el.classList.add('gone');
-          setTimeout(() => { el.style.display = 'none'; booting = false; resolve(); }, BOOT_FADE_MS);
+          setTimeout(() => { el.style.display = 'none'; booting = false; app.inert = false; resolve(); }, BOOT_FADE_MS);
         } else setTimeout(step, 50); // not rAF: it pauses in a background tab and the screen would never leave
       };
       step();

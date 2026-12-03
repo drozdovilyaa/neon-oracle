@@ -261,9 +261,15 @@
     const o = {}; visemes.keys.forEach((k, j) => { o[k] = (tr.charCodeAt(i + j) - 48) / 9; }); return o;
   }
   const clipFor = (text) => clipIds && clipIds[norm(text)];
+  const CLIP_TIMEOUT_MS = 12000;
   function fetchClip(id) {
     if (!clipData.has(id)) {
-      const p = fetch(`voice/${id}.mp3?v=2`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); });
+      // a request that hangs counts as failed after 12 s, so it never holds up the clips behind it
+      const ac = typeof AbortController === 'function' ? new AbortController() : null;
+      const timer = ac && setTimeout(() => ac.abort(), CLIP_TIMEOUT_MS);
+      const p = fetch(`voice/${id}.mp3?v=2`, ac ? { signal: ac.signal } : undefined)
+        .then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+        .finally(() => clearTimeout(timer));
       clipData.set(id, p);
       p.then(() => clipHave.add(id), () => clipData.delete(id)); // a failed fetch may be tried again later
     }
@@ -277,6 +283,8 @@
     return clipBuf.get(id);
   }
   const hasClip = (text) => { const id = clipFor(text); return !!id && clipHave.has(id); };
+  // fetch one clip now, ahead of the queue (the prophecy, as soon as the scan has chosen it)
+  const want = (text) => { manifest.then(() => { const id = clipFor(text); if (id) fetchClip(id).catch(() => {}); }); };
   // the starter pack: up to 3 clips at once; resolves when every one has arrived or failed
   let preloaded = Promise.resolve();
   function preload(texts, onProgress) {
@@ -292,7 +300,7 @@
   // everything else, one at a time in the order given (story order), after the starter pack
   let queue = [], running = false;
   function prefetch(texts) {
-    preloaded.then(() => manifest).then(() => {
+    manifest.then(() => { // the app calls this once the loading screen is done, whatever the starter pack did
       queue = [...new Set(texts.map(clipFor).filter(Boolean))].filter((id) => !clipHave.has(id));
       if (running) return; running = true;
       const next = () => { const id = queue.shift(); if (!id) { running = false; return; } (clipHave.has(id) ? Promise.resolve() : fetchClip(id)).catch(() => {}).then(() => setTimeout(next, 30)); };
@@ -414,7 +422,7 @@
 
   window.NeonAudio = {
     unlock, tone, boom, fail, fanfare, powerUp, crackle, chime, music, speak, line,
-    hasClip, preload, prefetch, manifestReady,
+    hasClip, preload, prefetch, want, manifestReady,
     context: ensure, // the AudioContext (senses.js reads the microphone through it)
     get speaking() { return !!voiceSrc; },
     set onSpeech(fn) { hooks.speech = fn; },

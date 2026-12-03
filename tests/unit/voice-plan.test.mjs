@@ -8,22 +8,22 @@ const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
 const readouts = allReadouts().map((r) => r.text);
 const order = voiceOrder({ story, readouts, year: 2027 });
 
-test('STARTER has 8–12 texts, including the first greeting and the first window memory line', () => {
-  const s = STARTER(story);
-  assert.ok(s.length >= 8 && s.length <= 12, 'size ' + s.length);
+test('STARTER has 8–16 texts, including the first greeting and the first window memory line', () => {
+  const s = STARTER(story, 2027);
+  assert.ok(s.length >= 8 && s.length <= 16, 'size ' + s.length);
   assert.ok(s.includes(story.GREETINGS.first.text));
   assert.ok(s.includes(story.MEMORIES.find((m) => m.id === 'window').lines[0].text));
   for (const t of s) assert.equal(typeof t, 'string');
 });
 
 test('voiceOrder starts with STARTER and has no duplicates', () => {
-  const s = STARTER(story);
+  const s = STARTER(story, 2027);
   assert.deepEqual(order.slice(0, s.length), s);
   assert.equal(new Set(order.map(norm)).size, order.length);
 });
 
 test('voiceOrder: reactions + hints, then memories, then small talk + stories, then readouts', () => {
-  const rest = order.slice(STARTER(story).length), at = (t) => rest.findIndex((x) => norm(x) === norm(t));
+  const rest = order.slice(STARTER(story, 2027).length), at = (t) => rest.findIndex((x) => norm(x) === norm(t));
   const texts = (units) => units.map((u) => u.text).filter(Boolean);
   const groups = [
     [...Object.values(story.REACTIONS).flatMap((lv) => texts(lv.flat())), ...story.MEMORIES.flatMap((m) => texts([...m.hints, ...(m.altHints || [])]))],
@@ -49,4 +49,10 @@ test('allVoiced(year) covers that year and the next (YEAR rolls over in Septembe
   const t = allVoiced(2029, story, readouts).map((u) => u.text);
   assert.ok(t.includes('I SEE 2029') && t.includes('I SEE 2030'));
   assert.ok(allVoiced(2029, story, readouts).every((u) => typeof u.say === 'string'));
+});
+
+// final review I-2: the scan itself must not be silent on a first visit
+test('STARTER carries the trance lines for the year and "Voice online."', () => {
+  const s = STARTER(story, 2027);
+  for (const t of [...TRANCE_LINES(2027), 'Voice online.']) assert.ok(s.includes(t), t);
 });
