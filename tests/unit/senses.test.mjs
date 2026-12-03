@@ -59,11 +59,11 @@ test('taps: 6 taps in 2 s → spam on the 6th', () => {
   assert.ok(!out.slice(0, 5).includes('spam'));
 });
 
-test('taps: 800 ms hold → longPress; moved → nothing', () => {
+test('taps: 800 ms hold → longPress; moved → input', () => {
   const taps = createTaps();
   assert.deepEqual(tap(taps, 'cheek', 0, 800), [{ type: 'longPress', region: 'cheek' }]);
-  taps.down(2, 100, 100, 5000, 'cheek'); taps.move(2, 140, 100);
-  assert.deepEqual(taps.up(2, 5100), []);
+  taps.down(2, 100, 100, 5000, 'cheek'); taps.move(2, 140, 100, 5050);
+  assert.deepEqual(taps.up(2, 5100), [{ type: 'input' }]);
 });
 
 test('taps: a 300 ms hair tap does not count toward pat', () => {
@@ -141,4 +141,101 @@ test('taps: repeated taps on the same spot keep the first region (she moves whil
   assert.deepEqual(out.map((e) => e.type), ['tap:hair', 'tap:hair', 'tap:hair', 'pat']);
   taps.down(1, 300, 300, 1500, 'cheek');
   assert.deepEqual(taps.up(1, 1580).map((e) => e.type), ['tap:cheek'], 'a different spot gets its own region');
+});
+
+/* ---- stage 2 ---- */
+const stroke = (taps, every, xs = [140, 100, 140, 100]) => {
+  taps.down(9, 100, 300, 0, 'body');
+  xs.forEach((x, i) => taps.move(9, x, 300, (i + 1) * every));
+  return taps.up(9, xs.length * every + 10);
+};
+test('fast back-and-forth on her is a rub', () => {
+  assert.deepEqual(stroke(createTaps(), 30), [{ type: 'rub' }]);
+});
+test('slow side-to-side is a stroke', () => {
+  assert.deepEqual(stroke(createTaps(), 150), [{ type: 'stroke' }]);
+});
+test('a plain swipe across her is input; small fast jitter is not a rub', () => {
+  assert.deepEqual(stroke(createTaps(), 30, [150, 200, 250, 300]), [{ type: 'input' }]);
+  assert.deepEqual(stroke(createTaps(), 20, [114, 104, 114, 104, 114, 130]), [{ type: 'input' }]);
+});
+test('holding on her eyes 4 s is coverEyes; on her cheek it is longPress', () => {
+  const taps = createTaps();
+  taps.down(1, 50, 50, 0, 'eyes'); assert.deepEqual(taps.up(1, 4000), [{ type: 'coverEyes', region: 'eyes' }]);
+  taps.down(2, 300, 300, 10000, 'cheek'); assert.deepEqual(taps.up(2, 14000), [{ type: 'longPress', region: 'cheek' }]);
+  taps.down(3, 50, 50, 20000, 'eyes'); assert.deepEqual(taps.up(3, 21000), [{ type: 'longPress', region: 'eyes' }]);
+});
+
+// a fake browser for startSenses: listeners, DOM stubs, fake media streams
+function fakeBrowser() {
+  const listeners = {};
+  globalThis.window = { addEventListener: (k, f) => { listeners[k] = f; } };
+  globalThis.document = {
+    addEventListener: (k, f) => { listeners[k] = f; }, hidden: false,
+    body: { appendChild() {} },
+    createElement: (tag) => tag === 'canvas'
+      ? { getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(64 * 48 * 4) }) }) }
+      : { play: () => Promise.resolve(), setAttribute() {}, remove() {}, style: {}, readyState: 0 },
+  };
+  const made = [];
+  const stream = (kind) => { const tr = { kind, enabled: true, stopped: false, stop() { this.stopped = true; } }; made.push(tr); return { getTracks: () => [tr] }; };
+  let calls = 0, ok = true;
+  const getUserMedia = (c) => { calls++; return ok ? Promise.resolve(stream(c.video ? 'video' : 'audio')) : Promise.reject(new Error('denied')); };
+  const ticks = [];
+  const audio = { createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData() {} }), createMediaStreamSource: () => ({ connect() {}, disconnect() {} }) };
+  return { listeners, made, getUserMedia, audio, ticks, setInterval: (f) => { ticks.push(f); return 1; },
+    get calls() { return calls; }, set ok(v) { ok = v; },
+    done() { delete globalThis.window; delete globalThis.document; } };
+}
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+test('enableMedia without mediaDevices returns false/false and can retry later', async () => {
+  const b = fakeBrowser();
+  let gum;
+  const s = startSenses({ emit() {}, getMode: () => 'idle', getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
+  assert.deepEqual(await s.enableMedia(), { mic: false, cam: false });
+  b.ok = false; gum = b.getUserMedia;
+  assert.deepEqual(await s.enableMedia(), { mic: false, cam: false });
+  b.ok = true;
+  assert.deepEqual(await s.enableMedia(), { mic: true, cam: true });
+  assert.deepEqual(s.available(), { motion: false, cam: true, mic: true });
+  assert.equal(b.ticks.length, 1, 'one sampler');
+  await s.enableMedia(); assert.equal(b.ticks.length, 1, 'still one sampler');
+  b.done();
+});
+test('tracks stop outside live modes and come back', async () => {
+  const b = fakeBrowser();
+  let mode = 'idle';
+  const s = startSenses({ emit() {}, getMode: () => mode, getUserMedia: () => b.getUserMedia, audioContext: () => b.audio, setInterval: b.setInterval });
+  await s.enableMedia();
+  const first = [...b.made], callsBefore = b.calls;
+  mode = 'busy'; b.ticks[0](); await flush();
+  assert.ok(first.every((t) => t.stopped), 'tracks stopped');
+  assert.deepEqual(s.available(), { motion: false, cam: false, mic: false });
+  b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore, 'not re-acquired while busy');
+  mode = 'idle'; b.ticks[0](); await flush(); await flush();
+  assert.equal(b.calls, callsBefore + 2, 're-acquired cam and mic once');
+  b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore + 2);
+  assert.deepEqual(s.available(), { motion: false, cam: true, mic: true });
+  b.done();
+});
+test('only granted kinds come back', async () => {
+  const b = fakeBrowser();
+  let mode = 'idle';
+  const gum = (c) => (c.video ? b.getUserMedia(c) : Promise.reject(new Error('no mic')));
+  const s = startSenses({ emit() {}, getMode: () => mode, getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
+  assert.deepEqual(await s.enableMedia(), { mic: false, cam: true });
+  mode = 'busy'; b.ticks[0](); await flush(); mode = 'idle'; b.ticks[0](); await flush(); await flush();
+  assert.deepEqual(s.available(), { motion: false, cam: true, mic: false });
+  b.done();
+});
+test('available().motion false until a motion event with data', () => {
+  const b = fakeBrowser();
+  const s = startSenses({ emit() {}, getMode: () => 'idle', setInterval: b.setInterval });
+  assert.equal(s.available().motion, false);
+  b.listeners.devicemotion({ acceleration: { x: null }, accelerationIncludingGravity: { x: null } });
+  assert.equal(s.available().motion, false);
+  b.listeners.devicemotion({ acceleration: { x: 0.1, y: 0, z: 0 } });
+  assert.equal(s.available().motion, true);
+  b.done();
 });

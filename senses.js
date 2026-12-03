@@ -45,22 +45,42 @@ export function createPose({ hold = { flat: 6000, faceDown: 5000, upsideDown: 15
   };
 }
 
-// pointer gestures on her: taps by region, a gentle pat on her hair, tap spam, a long press
-// Taps on the same spot in quick succession keep their first region: she moves when you touch her.
-export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, spamMs = 2000, longMs = 700, slop = 12, sameSpot = 40, sameMs = 800 } = {}) {
+// a moved pointer's horizontal path → 'rub' (fast back and forth), 'stroke' (slow side to side) or 'input'
+export function classifyStroke(xs, ms, { rubLeg = 15, rubSpeed = 0.8, rubTurns = 3, strokeLeg = 30, strokeTurns = 2 } = {}) {
+  const legs = []; let dir = 0, leg = 0, path = 0;
+  for (let i = 1; i < xs.length; i++) {
+    const dx = xs[i] - xs[i - 1]; if (!dx) continue;
+    const d = Math.sign(dx);
+    if (dir && d !== dir) { legs.push({ dir, len: leg }); leg = 0; }
+    dir = d; leg += Math.abs(dx); path += Math.abs(dx);
+  }
+  if (dir) legs.push({ dir, len: leg });
+  const turns = (min) => { const L = legs.filter((l) => l.len >= min); let n = 0; for (let i = 1; i < L.length; i++) if (L[i].dir !== L[i - 1].dir) n++; return n; };
+  const speed = path / Math.max(1, ms);
+  if (speed >= rubSpeed && turns(rubLeg) >= rubTurns) return 'rub';
+  if (speed < rubSpeed && turns(strokeLeg) >= strokeTurns) return 'stroke';
+  return 'input';
+}
+
+// pointer gestures on her: taps by region, a gentle pat on her hair, tap spam, a long press, covering her eyes,
+// and strokes (see classifyStroke). Taps on the same spot in quick succession keep their first region: she moves
+// when you touch her.
+export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, spamMs = 2000, longMs = 700, coverMs = 4000, slop = 12, sameSpot = 40, sameMs = 800 } = {}) {
   const downs = new Map();
   let taps = [], pats = [], prev = null;
   return {
     down(id, x, y, t, region) {
       if (prev && t - prev.t < sameMs && Math.hypot(x - prev.x, y - prev.y) < sameSpot) region = prev.region;
-      downs.set(id, { x, y, t, region, moved: false }); return [];
+      downs.set(id, { x, y, t, region, moved: false, xs: [x] }); return [];
     },
-    move(id, x, y) { const d = downs.get(id); if (d && Math.hypot(x - d.x, y - d.y) > slop) d.moved = true; },
+    move(id, x, y) { const d = downs.get(id); if (!d) return; d.xs.push(x); if (Math.hypot(x - d.x, y - d.y) > slop) d.moved = true; },
     up(id, t) {
       const d = downs.get(id); downs.delete(id);
-      if (!d || d.moved) return [];
+      if (!d) return [];
       const dur = t - d.t;
+      if (d.moved) return [{ type: classifyStroke(d.xs, dur) }];
       prev = { x: d.x, y: d.y, t, region: d.region };
+      if (dur >= coverMs && d.region === 'eyes') return [{ type: 'coverEyes', region: 'eyes' }];
       if (dur >= longMs) return [{ type: 'longPress', region: d.region }];
       taps = taps.filter((x) => t - x < spamMs); taps.push(t);
       if (taps.length >= spamN) { taps = []; pats = []; return [{ type: 'spam' }]; }
@@ -127,11 +147,15 @@ export function frameStats(prev, gray, w, h) {
 
 /* ---------------- browser wiring ---------------- */
 
-export function startSenses({ emit, getMode, now = () => performance.now(), audioContext = () => null }) {
+const defaultGUM = () => (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+  ? (c) => navigator.mediaDevices.getUserMedia(c) : null);
+
+export function startSenses({ emit, getMode, now = () => performance.now(), audioContext = () => null,
+  getUserMedia = defaultGUM, setInterval: setIntervalFn = (f, ms) => setInterval(f, ms) }) {
   const values = { acc: 0, beta: null, gamma: null, pose: null, lum: null, energy: 0, cx: null, rms: 0, motion: false, mic: false, cam: false };
   const shake = createShake(), pose = createPose(), voice = createVoiceMeter(), cam = createCamDetector();
   const live = () => { const m = getMode(); return m === 'dream' || m === 'idle'; };
-  let herVoice = false;
+  let herVoice = false, motionSeen = false;
 
   // leaving the app
   let hiddenAt = null;
@@ -151,6 +175,7 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
       grav.x = 0.8 * grav.x + 0.2 * g.x; grav.y = 0.8 * grav.y + 0.2 * g.y; grav.z = 0.8 * grav.z + 0.2 * g.z;
       a = { x: g.x - grav.x, y: g.y - grav.y, z: g.z - grav.z };
     }
+    motionSeen = true;
     values.acc = Math.hypot(a.x, a.y, a.z);
     const s = shake.feed(a.x, a.y, a.z, now());
     if (s) emit({ type: 'shake:' + s });
@@ -175,40 +200,54 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
   window.addEventListener('devicemotion', (e) => { if (!motionOn) onMotion(e); });
   window.addEventListener('deviceorientation', (e) => { if (!motionOn) onOrientation(e); });
 
-  // camera + microphone: sampled ten times a second, only while she is idle on the home screen
-  let media = null;
-  async function enableMedia() {
-    if (media) return { mic: values.mic, cam: values.cam };
-    media = {};
-    const get = (c) => navigator.mediaDevices.getUserMedia(c).catch(() => null);
-    if (!navigator.mediaDevices) return { mic: false, cam: false };
-    const camStream = await get({ video: { facingMode: 'user', width: 160, height: 120 }, audio: false });
-    const micStream = await get({ audio: { echoCancellation: true, noiseSuppression: false }, video: false });
-    if (camStream) {
-      const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: camStream });
-      video.setAttribute('playsinline', '');
-      video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;';
-      document.body.appendChild(video); video.play().catch(() => {});
-      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
-      media.cam = { stream: camStream, video, g: cv.getContext('2d', { willReadFrequently: true }), prev: null };
-      values.cam = true;
-    }
-    if (micStream) {
-      const ctx = audioContext();
-      if (ctx) {
-        const an = ctx.createAnalyser(); an.fftSize = 512;
-        ctx.createMediaStreamSource(micStream).connect(an); // never connected to the speakers
-        media.mic = { stream: micStream, an, buf: new Float32Array(an.fftSize) };
-        values.mic = true;
+  // camera + microphone: sampled ten times a second, only while she is idle on the home screen. Outside those
+  // states the tracks are stopped (the camera light goes off) and what was granted is re-acquired on return.
+  const CAM = { video: { facingMode: 'user', width: 160, height: 120 }, audio: false };
+  const MIC = { audio: { echoCancellation: true, noiseSuppression: false }, video: false };
+  let media = {}, granted = { cam: false, mic: false }, sampler = null, acquiring = null;
+  async function acquire(want) {
+    const gum = getUserMedia(); if (!gum) return;
+    const get = (c) => Promise.resolve().then(() => gum(c)).catch(() => null);
+    if (want.cam && !media.cam) {
+      const stream = await get(CAM);
+      if (stream) {
+        const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
+        video.setAttribute('playsinline', '');
+        video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;';
+        document.body.appendChild(video); Promise.resolve(video.play()).catch(() => {});
+        const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
+        media.cam = { stream, video, g: cv.getContext('2d', { willReadFrequently: true }), prev: null };
       }
     }
-    setInterval(sampleMedia, 100);
+    if (want.mic && !media.mic) {
+      const ctx = audioContext(), stream = ctx && (await get(MIC));
+      if (stream) {
+        const an = ctx.createAnalyser(); an.fftSize = 512;
+        const src = ctx.createMediaStreamSource(stream); src.connect(an); // never connected to the speakers
+        media.mic = { stream, src, an, buf: new Float32Array(an.fftSize) };
+      }
+    }
+    values.cam = !!media.cam; values.mic = !!media.mic;
+  }
+  function release() {
+    for (const m of [media.cam, media.mic]) if (m) m.stream.getTracks().forEach((tr) => tr.stop());
+    if (media.cam && media.cam.video.remove) media.cam.video.remove();
+    if (media.mic && media.mic.src.disconnect) media.mic.src.disconnect();
+    media = {}; values.cam = values.mic = false;
+  }
+  async function enableMedia() {
+    if (!getUserMedia()) return { mic: false, cam: false };
+    if (acquiring) await acquiring;
+    acquiring = acquire({ cam: true, mic: true }); await acquiring; acquiring = null;
+    granted = { cam: granted.cam || values.cam, mic: granted.mic || values.mic };
+    if (!sampler && (granted.cam || granted.mic)) sampler = setIntervalFn(sampleMedia, 100);
     return { mic: values.mic, cam: values.cam };
   }
   function sampleMedia() {
     const on = live(), t = now();
-    for (const m of [media.cam, media.mic]) if (m) m.stream.getTracks().forEach((tr) => { tr.enabled = on; });
-    if (!on) { if (media.cam) media.cam.prev = null; return; }
+    if (!on) { if (media.cam || media.mic) release(); return; }
+    if (acquiring) return;
+    if ((granted.cam && !media.cam) || (granted.mic && !media.mic)) { acquiring = acquire(granted).finally(() => { acquiring = null; }); return; }
     if (media.cam && media.cam.video.readyState >= 2) {
       const c = media.cam; c.g.drawImage(c.video, 0, 0, 64, 48);
       const px = c.g.getImageData(0, 0, 64, 48).data, gray = new Uint8Array(64 * 48);
@@ -225,5 +264,9 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
     }
   }
 
-  return { enableMotion, enableMedia, setHerVoice(on) { herVoice = on; }, values };
+  return {
+    enableMotion, enableMedia, stopMedia: release, setHerVoice(on) { herVoice = on; }, values,
+    // which senses really work right now (the mind uses touch alternatives for the others)
+    available: () => ({ motion: motionSeen, cam: values.cam, mic: values.mic }),
+  };
 }
