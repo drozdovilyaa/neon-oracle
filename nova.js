@@ -1,8 +1,10 @@
 // Nova — the oracle, a 3D anime girl "on a video call" (VRM avatar rendered with three.js + three-vrm).
 // app.js drives her through the exported Nova API. Calls made before the model has loaded only set state;
 // she appears (fading in) once it is ready.
-// Emotions: every moment has a base face (from the stage of the ritual or the prediction) and short
+// Emotions: every moment has a base face (from the stage of the ritual, the prediction, or her mood) and short
 // "feelings" on top (Nova.feel), each with a face recipe (nova/face.js), body language and anime signs.
+// She does nothing on her own beyond breathing, blinking and eye contact: mind.js decides when she feels, speaks
+// or acts (Nova.act), so every expression has a cause.
 // Model: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0), restyled at runtime by nova/style.js.
 // Libraries: three.js (MIT), @pixiv/three-vrm (MIT). See nova/CREDITS.md.
 import * as THREE from 'three';
@@ -26,6 +28,11 @@ const FEEL = {
   surprised: { face: 'surprised', body: { nod: -1, pitch: -0.06 }, sign: '!' },
   shock: { face: 'shock', body: { nod: -1.2, pitch: -0.1 }, sign: '!' },
   pout: { face: 'pout', body: { yaw: 0.3, roll: 0.1, look: [0.6, 0.05] }, sign: 'vein' },
+  angry: { face: 'angry', body: { pitch: 0.05 }, sign: 'vein' },
+  sad: { face: 'sad', body: { pitch: 0.12, roll: -0.06 } },
+  dizzy: { face: 'dizzy', body: { sway: 1, roll: 0.1 }, sign: 'swirl' },
+  listen: { face: 'listen', body: { lean: 0.5, roll: 0.08 } },
+  calm: { face: 'calm' },
   smug: { face: 'smug', body: { roll: -0.1, pitch: -0.05 } },
   shy: { face: 'shy', body: { pitch: 0.16, roll: 0.12, yaw: -0.12, look: [-0.35, -0.4] }, sign: 'heart' },
   love: { face: 'love', body: { roll: 0.12, bounce: 0.6 }, sign: 'heart' },
@@ -51,11 +58,10 @@ const LOOKS = {
   creativity: { face: 'hum', feel: 'hum', sign: 'note', c: '#ff4fd8', i: '#ff6ae0' },
   legendary: { face: 'joy', feel: 'love', sign: 'sparkle', c: '#ffe066', i: '#ffc400' },
 };
-const WHISPERS = ['HEY… ARE YOU THERE?', 'I CAN SEE YOUR FUTURE', 'SWIPE, IF YOU DARE', "I'VE BEEN WAITING FOR YOU", 'COME CLOSER', "DON'T BE SHY", 'I KNOW WHAT YOU WANT TO ASK'];
 
 /* ---------------- state (valid before the model has loaded) ---------------- */
-let root = null, onWhisper = () => {};
-let mode = 'dream', look = null, dreamSince = now();
+let root = null;
+let mode = 'dream', look = null;
 const S = { yaw: 0, pitch: 0, roll: 0, nod: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0, bounce: 0, sway: 0, brow: 0 };
 const T = { yaw: 0, pitch: 0, roll: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0 };
 let baseFace = 'smile', baseAmt = 0.6, feeling = null, feelUntil = 0, feelBody = null;
@@ -63,19 +69,12 @@ const faceW = {}; let blushW = 0;
 let gaze = null, glance = null, glanceUntil = 0, scanP = 0, glow = 0, glowT = 0;
 let talking = false, voiceLvl = -1, level = 0, talkPulse = 0, sayUntil = 0;
 let shapes = null; const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, syl = { t: 0, open: false, k: 'aa', v: 0 };
-let blinkT = -1, nextBlink = 1800, winkUntil = 0, beh = null, behT = 0, behDur = 0, nextLookFeel = 0, face = null;
+let blinkT = -1, nextBlink = 1800, winkUntil = 0, nextLookFeel = 0, face = null;
+// acts (Nova.act): short timed poses on top of everything else
+const act = { turnAway: 0, side: 1, closeEyes: 0, leanIn: 0, coverEars: 0, waveAt: -1e9, lookUp: false, shut: 0 };
 const pendingSigns = [];
 const sign = (k) => { if (!k) return; if (face) face.emote(k); else pendingSigns.push(k); };
 
-// whispers: one gate for everything, well spaced, never the same line twice in a row
-let whisperOK = now() + 4000, lastWhisper = '';
-function tryWhisper(lines) {
-  if (mode !== 'dream' || now() < whisperOK) return false;
-  const line = pick(lines.filter((l) => l !== lastWhisper));
-  if (!onWhisper(line)) return false; // the app is still showing one
-  lastWhisper = line; whisperOK = now() + rand(12000, 18000);
-  return true;
-}
 const timers = [];
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 const clearLater = () => { timers.forEach(clearTimeout); timers.length = 0; };
@@ -99,7 +98,7 @@ for (const k in BASE) { col[k] = BASE[k].clone(); colT[k] = BASE[k].clone(); }
 
 function moodFor(m) {
   clearLater(); T.yaw = T.pitch = T.roll = T.zoom = T.lean = 0; gaze = null; feeling = null; feelBody = null;
-  if (m === 'dream') { setBase('smile', 0.55); whisperOK = now() + 4000; beh = null; dreamSince = now(); }
+  if (m === 'dream') setBase('smile', 0.55);
   if (m === 'awake') setBase('smile', 0.85);
   if (m === 'scan') { setBase('focused'); T.pitch = 0.22; }
   if (m === 'absorb') { setBase('shock'); feel('shock', 1200); T.pitch = -0.1; T.zoom = 0.15; }
@@ -119,31 +118,32 @@ function applyLook() {
   colT.rim.copy(c); colT.matcap.copy(c).lerp(white, 0.25); colT.glow.copy(c).multiplyScalar(0.22); colT.iris.set(L.i).lerp(white, 0.35);
 }
 
-// idle behaviours while she waits on the "call"; the longer you ignore her, the more she sulks or dozes
-const BEH = {
-  glance: { w: 2, dur: [2600, 4000], start() { glance = new THREE.Vector3(pick([-1, 1]) * rand(0.4, 0.7), rand(-0.1, 0.25), 0); glanceUntil = now() + 1300; T.yaw = glance.x * 0.25; } },
-  tilt: { w: 1.4, dur: [3200, 4800], start() { T.roll = pick([-1, 1]) * rand(0.08, 0.16); feel('smile', 2500); } },
-  wink: { w: 0.8, dur: [2600, 3400], start() { winkUntil = now() + 380; feel('smug', 1800); tryWhisper(['I SEE YOU', 'HI THERE', 'PSST… OVER HERE']); } },
-  curious: { w: 1, dur: [3200, 4400], start() { feel('thinking', 2600); tryWhisper(['WHO ARE YOU?', 'I KNOW WHAT YOU WANT TO ASK']); } },
-  peek: { w: 0.8, dur: [3400, 4600], start() { T.zoom = 0.28; T.lean = 1; T.pitch = 0.06; feel('excited', 2400); tryWhisper(['HEY… ARE YOU THERE?', 'SWIPE, IF YOU DARE', 'COME CLOSER']); }, end() { T.zoom = 0; T.lean = 0; T.pitch = 0; } },
-  hello: { w: 0.7, dur: [3000, 3800], start() { feel('joy', 2000); tryWhisper(['HELLO? CAN YOU HEAR ME?', 'HI! OVER HERE!']); } },
-  giggle: { w: 0.7, dur: [2600, 3400], start() { feel('giggle', 1800); } },
-  shy: { w: 0.6, dur: [3000, 4000], start() { feel('shy', 2600); tryWhisper(["DON'T BE SHY", "I'VE BEEN WAITING FOR YOU"]); } },
-  hum: { w: 1, dur: [4500, 6500], start() { feel('hum', 4200); } },
-  fang: { w: 0.5, dur: [2400, 3200], start() { feel('fang', 1800); } },
-  pout: { w: 0, bored: 1.2, dur: [3200, 4200], start() { feel('pout', 3000); } }, // ignored for a while
-  sleepy: { w: 0, bored: 1, dur: [4000, 5500], start() { feel(pick(['sleepy', 'yawn']), 3500); } },
-  rest: { w: 2.5, dur: [3000, 5000], start() {} },
-};
-function nextBehaviour() {
-  if (beh && BEH[beh].end) BEH[beh].end();
-  T.yaw = T.roll = 0;
-  const bored = Math.min(1, Math.max(0, (now() - dreamSince - 25000) / 30000)); // after ~25 s nobody came
-  const wOf = (k) => BEH[k].w + (BEH[k].bored || 0) * bored;
-  const keys = Object.keys(BEH).filter((k) => k !== beh && wOf(k) > 0), tot = keys.reduce((s, k) => s + wOf(k), 0);
-  let r = Math.random() * tot; beh = keys.find((k) => (r -= wOf(k)) < 0) || 'rest';
-  behT = 0; behDur = rand(...BEH[beh].dur); BEH[beh].start();
+// one-off acts, asked for by mind.js
+function doAct(name, data = {}) {
+  const t = now();
+  if (name === 'glance') { glance = new THREE.Vector3(pick([-1, 1]) * rand(0.4, 0.7), rand(-0.1, 0.25), 0); glanceUntil = t + 1300; }
+  else if (name === 'tilt') { T.roll = pick([-1, 1]) * rand(0.08, 0.16); later(3000, () => { T.roll = 0; }); }
+  else if (name === 'wave') act.waveAt = t;
+  else if (name === 'turnAway') { act.turnAway = t + (data.ms || 3000); act.side = pick([-1, 1]); }
+  else if (name === 'blink') { blinkT = 0; }
+  else if (name === 'lookUp') act.lookUp = !data.off;
+  else if (name === 'closeEyes') act.closeEyes = t + (data.ms || 2500);
+  else if (name === 'leanIn') act.leanIn = t + 2500;
+  else if (name === 'coverEars') { act.coverEars = t + 1200; feel('shock', 1200, false); }
+  else if (name === 'crackle') Nova.glitch();
+  else if (name === 'sign') sign(data);
 }
+
+// tap regions in head space (x right, y up, z towards you; metres), the same frame as the face signs
+const REGIONS = [
+  ['hair', [[0, 0.16, 0.02], [-0.07, 0.13, 0.02], [0.07, 0.13, 0.02]]],
+  ['forehead', [[0, 0.105, 0.088]]],
+  ['eyes', [[-0.033, 0.06, 0.08], [0.033, 0.06, 0.08]]],
+  ['nose', [[0, 0.035, 0.09]]],
+  ['cheek', [[-0.045, 0.02, 0.07], [0.045, 0.02, 0.07]]],
+  ['mouth', [[0, 0, 0.085]]],
+  ['ear', [[-0.09, 0.06, 0], [0.09, 0.06, 0]]],
+];
 
 /* ---------------- 3D scene ---------------- */
 let renderer = null, canvas = null, scene = null, camera = null, vrm = null, styled = null;
@@ -206,11 +206,8 @@ function mount() {
 /* ---------------- per frame ---------------- */
 let acc = 0;
 function update(dt, t) {
-  // behaviour runs every frame so timings stay right even before the model is ready
-  if (mode === 'dream') {
-    behT += dt; if (!beh || behT > behDur) nextBehaviour();
-    if (now() > whisperOK && Math.random() < dt / 4000) tryWhisper(WHISPERS); // now and then, on her own
-  } else if (mode === 'result' && look && now() > nextLookFeel && !talking) {
+  // the prediction's mood recurs now and then while she waits for you
+  if (mode === 'result' && look && now() > nextLookFeel && !talking) {
     const L = LOOKS[look]; nextLookFeel = now() + rand(5500, 8000);
     if (Math.random() < 0.6) feel(L.feel, 2200); else sign(L.sign);
   }
@@ -229,11 +226,14 @@ function render(dt, t) {
   else if (mode === 'trance') { T.roll = Math.sin(t * 0.0009) * 0.05; glowT = 0.45 + 0.35 * Math.sin(t * 0.004); }
   if (mode === 'result' && look && LOOKS[look].wink && (t % 4200) > 3800) winkUntil = nowT + 200;
 
-  // ease towards targets (feelings add their pose on top)
-  const bt = (k) => T[k] + ((body && body[k]) || 0);
+  // ease towards targets (feelings and acts add their pose on top)
+  const turned = nowT < act.turnAway, leaning = nowT < act.leanIn, covering = nowT < act.coverEars;
+  const X = { yaw: turned ? 0.45 * act.side : 0, pitch: (covering ? 0.15 : 0) + (act.lookUp ? -0.22 : 0), lean: leaning ? 1 : 0 };
+  const bt = (k) => T[k] + ((body && body[k]) || 0) + (X[k] || 0);
   for (const k of ['yaw', 'pitch', 'roll']) S[k] = ease(S[k], bt(k), dt, 300);
   for (const k of ['tiltX', 'tiltY']) S[k] = ease(S[k], T[k], dt, 160);
-  S.zoom = ease(S.zoom, T.zoom, dt, 500);
+  S.zoom = ease(S.zoom, T.zoom + (leaning ? 0.2 : 0), dt, 500);
+  act.shut = ease(act.shut, nowT < act.closeEyes ? 1 : 0, dt, 120);
   S.lean = ease(S.lean, bt('lean'), dt, 400);
   S.sway = ease(S.sway, body && body.sway ? 1 : 0, dt, 600);
   S.nod = ease(S.nod, 0, dt, 260);
@@ -252,6 +252,8 @@ function render(dt, t) {
   // eyes: on you, on a point of the screen, glancing away, or down at your finger
   lookTarget.position.copy(camera.position);
   if (mode === 'scan') lookTarget.position.set(camera.position.x * 0.3, headY - 0.9, 0.9);
+  else if (turned) lookTarget.position.add(new THREE.Vector3(0.9 * act.side, -0.1, 0));
+  else if (act.lookUp) lookTarget.position.add(new THREE.Vector3(0, 0.9, 0));
   else if (nowT < glanceUntil && glance) lookTarget.position.add(glance);
   else if (gaze) lookTarget.position.add(gaze);
 
@@ -269,6 +271,10 @@ function render(dt, t) {
   bone('hips').position.y = hipsY + bounce * 0.012;
   bone('chest').rotation.x = breath * 0.015;
   bone('leftShoulder').rotation.z = breath * 0.02 + bounce * 0.05; bone('rightShoulder').rotation.z = -breath * 0.02 - bounce * 0.05;
+  // waving: the right arm comes up beside her face and the hand swings
+  const we = (nowT - act.waveAt) / 2200, w = we >= 0 && we < 1 ? Math.min(1, we * 5, (1 - we) * 5) : 0;
+  bone('rightUpperArm').rotation.set(0.6 * w, -1.4 * w, 1.2 - 0.4 * w); // forward and up: the hand ends beside her cheek
+  bone('rightLowerArm').rotation.set(0, 0, 0.15 + (-1.95 + 0.35 * Math.sin(nowT * 0.02) - 0.15) * w);
 
   // blink (sometimes double); none while she hypnotises you
   let blink = 0;
@@ -310,7 +316,7 @@ function render(dt, t) {
     out[c] = w;
   }
   out.BRW_Surprised = Math.min(1, (out.BRW_Surprised || 0) + S.brow * 0.35);
-  out.EYE_Close = Math.max(out.EYE_Close || 0, blink);
+  out.EYE_Close = Math.max(out.EYE_Close || 0, blink, act.shut);
   out.EYE_Close_R = Math.max(out.EYE_Close_R || 0, wink);
   out.MTH_A = mouth.aa; out.MTH_I = mouth.ih; out.MTH_U = mouth.ou; out.MTH_E = mouth.ee; out.MTH_O = Math.max(mouth.oh, out.MTH_O || 0);
 
@@ -330,21 +336,37 @@ function render(dt, t) {
 
 /* ---------------- API (used by app.js) ---------------- */
 export const Nova = {
-  init(container, opts = {}) {
+  init(container) {
     root = container;
     root.innerHTML = '<div class="call-tag"><i></i>CONNECTING…</div><div class="lag-band"></div>';
-    onWhisper = opts.onWhisper || onWhisper;
     ready.then((v) => { if (v === null) root.querySelector('.call-tag').textContent = 'NO SIGNAL'; else mount(); });
   },
   update,
   setMode(m) {
     if (m === mode) return;
-    if (mode === 'dream' && beh && BEH[beh].end) BEH[beh].end();
-    beh = null; mode = m; moodFor(m);
+    mode = m; moodFor(m);
   },
-  // a feeling for a while (see FEEL): smile, joy, giggle, excited, surprised, shock, pout,
-  // smug, shy, love, thinking, realize, sleepy, yawn, hum, fang
+  // a feeling for a while (see FEEL): smile, joy, giggle, excited, surprised, shock, pout, angry, sad, dizzy,
+  // listen, calm, smug, shy, love, thinking, realize, sleepy, yawn, hum, fang
   feel,
+  // resting face (mind.js sets it from her mood)
+  setBase(f, amt = 1) { if (mode === 'dream' || mode === 'awake') setBase(f, amt); },
+  // glance, tilt, wave, turnAway {ms}, blink, lookUp {off}, closeEyes {ms}, leanIn, coverEars, crackle, sign <kind>
+  act: doAct,
+  // which part of her is at this screen point: hair, forehead, eyes, nose, cheek, mouth, ear, body — or null
+  regionAt(x, y) {
+    if (!vrm || !canvas.parentNode) return null;
+    const r = canvas.getBoundingClientRect();
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+    const head = styled.head, P = (v) => { const p = head.localToWorld(new THREE.Vector3(...v)).project(camera); return { x: r.left + (p.x + 1) / 2 * r.width, y: r.top + (1 - p.y) / 2 * r.height }; };
+    const l = P([-0.09, 0.06, 0]), rr = P([0.09, 0.06, 0]), headW = Math.hypot(rr.x - l.x, rr.y - l.y);
+    let best = null, bestD = headW * 0.45;
+    for (const [k, pts] of REGIONS) for (const v of pts) { const q = P(v), d = Math.hypot(q.x - x, q.y - y); if (d < bestD) { bestD = d; best = k; } }
+    if (best) return best;
+    const chin = P([0, -0.03, 0.08]);
+    if (y > chin.y && y < chin.y + headW * 2.5 && Math.abs(x - chin.x) < headW * 1.6) return 'body';
+    return null;
+  },
   // woken up: "!" startle, then a giggle
   startle() {
     clearLater(); blinkT = -1; nextBlink = 1500;

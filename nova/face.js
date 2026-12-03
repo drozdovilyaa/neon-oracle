@@ -1,5 +1,5 @@
 // Nova's face rig: drives the VRoid face blendshapes directly (brows, eyes and mouth mix independently),
-// plus anime extras: cheek blush and little "emote" signs that pop up by her head (! ? ♥ ✦ ♪ anger mark, z).
+// plus anime extras: cheek blush and little "emote" signs that pop up by her head (! ? ♥ ✦ ♪ anger mark, dizzy swirl, z).
 // Everything is drawn in code — no extra image files.
 import * as THREE from 'three';
 
@@ -12,6 +12,11 @@ export const FACES = {
   excited: { BRW_Surprised: 0.55, EYE_Spread: 0.35, MTH_Joy: 0.8, blush: 0.2 },
   surprised: { BRW_Surprised: 1, EYE_Surprised: 0.9, MTH_Surprised: 0.7 },
   shock: { BRW_Surprised: 1, EYE_Spread: 0.75, EYE_HighlightHide: 0.7, MTH_Small: 0.6, MTH_O: 0.35 },
+  sad: { BRW_Sorrow: 1, EYE_Sorrow: 0.7, MTH_Sorrow: 0.7 },
+  angry: { BRW_Angry: 1, EYE_Angry: 0.6, MTH_Angry: 0.75 },
+  dizzy: { BRW_Sorrow: 0.5, EYE_Spread: 0.3, MTH_Small: 0.5, MTH_O: 0.2 },
+  listen: { BRW_Surprised: 0.25, EYE_Fun: 0.15, MTH_Small: 0.25 },
+  calm: { EYE_Close: 0.85, BRW_Fun: 0.2, MTH_Fun: 0.4 },
   pout: { BRW_Angry: 0.6, EYE_Angry: 0.25, MTH_Small: 0.85, MTH_Down: 0.45, blush: 0.4 },
   smug: { BRW_Fun: 0.35, EYE_Joy_R: 0.55, EYE_Fun: 0.2, MTH_Fun: 0.55, MTH_SkinFung_L: 0.8 },
   shy: { BRW_Sorrow: 0.5, EYE_Fun: 0.35, MTH_Small: 0.7, MTH_Fun: 0.3, blush: 1 },
@@ -51,6 +56,10 @@ function signTexture(kind) {
   } else if (kind === 'vein') { // the anime "anger mark"
     const arcs = (w, c) => { g.lineWidth = w; g.strokeStyle = c; for (const [x, y, a] of [[36, 36, 0], [92, 36, 0.5], [92, 92, 1], [36, 92, 1.5]]) { g.beginPath(); g.arc(x, y, 26, (a + 0.1) * Math.PI, (a + 0.4) * Math.PI); g.stroke(); } };
     arcs(18, '#12081f'); arcs(10, '#ff3355');
+  } else if (kind === 'swirl') { // dizzy spiral
+    p.moveTo(64, 64);
+    for (let a = 0; a < Math.PI * 6; a += 0.15) { const r = 3 + a * 5.2; p.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); }
+    g.lineWidth = 16; g.strokeStyle = '#12081f'; g.stroke(p); g.lineWidth = 8; g.strokeStyle = '#b9f0ff'; g.stroke(p);
   } else if (kind === 'z') {
     g.font = '900 100px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.lineWidth = 12; g.strokeStyle = '#12081f'; g.strokeText('z', 64, 64); g.fillStyle = '#b9c8ff'; g.fillText('z', 64, 64);
@@ -66,6 +75,7 @@ const SIGNS = {
   sparkle: { n: 4, gap: 160, size: 0.03, at: () => [side(0.09, 0.15), rnd(0.02, 0.18), 0.05], life: 1000, twinkle: true },
   note: { n: 3, gap: 420, size: 0.034, at: () => [rnd(0.08, 0.13), rnd(0.04, 0.09), 0.03], rise: 0.11, sway: true, life: 1900 },
   vein: { n: 1, size: 0.06, at: () => [0.085, 0.15, 0.06], life: 1700, pulse: true, pop: true },
+  swirl: { n: 1, size: 0.05, at: () => [0, 0.2, 0.02], life: 1800, wobble: true, pop: true },
   z: { n: 3, gap: 550, size: 0.03, at: () => [0.09, 0.13, 0.03], rise: 0.1, drift: 0.05, life: 2100 },
 };
 const rnd = (a, b) => a + Math.random() * (b - a);
