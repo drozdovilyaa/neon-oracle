@@ -999,7 +999,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
     if (st !== 'idle') { idleT = 0; return; }
     if (!app.classList.contains('dreaming')) {
       idleT += dt;
-      if (idleT > IDLE_MS) startDreaming();
+      if (idleT > IDLE_MS && !booting) startDreaming(); // never under the loading screen
       // after looking at your finger for a moment, she returns to eye contact
       if (performance.now() - lastLookT > 1400) Nova.lookAtScreen(null);
     }
@@ -1504,18 +1504,50 @@ import { makeScenes } from './scenes.js?v=1796319962';
   /* ------------------------------------------------------------------ */
   /* Boot                                                                */
   /* ------------------------------------------------------------------ */
+  // percent = 70 % model + 10 % line lists + 20 % starter clips, never going back; shown 0.4–25 s
+  let booting = true; // the idle timer waits for the loading screen
+  const BOOT_MIN_MS = 400, BOOT_MAX_MS = 25000, BOOT_FADE_MS = 600;
+  function boot({ clips = true } = {}) {
+    const el = $('#boot');
+    if (!el) { booting = false; return Promise.resolve(); }
+    const num = el.querySelector('b'), bar = el.querySelector('.boot-bar');
+    const shownAt = performance.now(), B = { shownAt, readyAt: 0, doneAt: 0, pct: 0 };
+    if (tracing) window.__boot = B;
+    let model = false, lists = false, clipPart = clips ? 0 : 1;
+    Nova.whenLoaded.then(() => { model = true; }); // a failed model counts as done (NO SIGNAL)
+    Audio.manifestReady.then(() => { lists = true; });
+    if (clips) Audio.preload(STARTER(story), (n, total) => { clipPart = n / total; }).then(() => { clipPart = 1; });
+    return new Promise((resolve) => {
+      const step = () => {
+        const t = performance.now();
+        const p = Math.round(100 * (0.7 * (model ? 1 : Math.min(1, Nova.loadProgress)) + 0.1 * (lists ? 1 : 0) + 0.2 * clipPart));
+        B.pct = Math.max(B.pct, Math.min(100, p));
+        num.textContent = B.pct; bar.style.setProperty('--p', B.pct + '%');
+        const ready = model && lists && clipPart >= 1;
+        if (ready && !B.readyAt) B.readyAt = t;
+        if ((ready && t - shownAt >= BOOT_MIN_MS) || t - shownAt >= BOOT_MAX_MS) {
+          B.doneAt = t;
+          el.classList.add('gone');
+          setTimeout(() => { el.style.display = 'none'; booting = false; resolve(); }, BOOT_FADE_MS);
+        } else setTimeout(step, 50); // not rAF: it pauses in a background tab and the screen would never leave
+      };
+      step();
+    });
+  }
   buildPrint();
   setProgress(0);
   setScene('home');
   resize();
   window.addEventListener('resize', resize);
   requestAnimationFrame((t) => { last = t; frame(t); });
-  // her voice: the starter pack first, then every other clip in story order (spec §12)
-  Audio.preload(STARTER(story));
-  Audio.prefetch(voiceOrder({ story, readouts: ALL.map(readout), year: YEAR }));
 
   // Debug helper: ?p=<id> jumps straight to a prediction (e.g. ?p=travel, ?p=golden)
   const q = params.get('p');
   // the app opens in the dreaming state
-  if (!q) requestAnimationFrame(() => requestAnimationFrame(startDreaming));
+  // ESTABLISHING LINK until her model and the starter clips are in (a debug ?p= link waits for the model only),
+  // then dreaming, and every other clip streams in story order
+  boot({ clips: !q }).then(() => {
+    if (!q) startDreaming();
+    Audio.prefetch(voiceOrder({ story, readouts: ALL.map(readout), year: YEAR }));
+  });
   if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze(), p.ending ? mind.unreachable() : []); } }

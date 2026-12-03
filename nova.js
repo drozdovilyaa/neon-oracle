@@ -189,7 +189,7 @@ async function load() {
   scene.add(new THREE.AmbientLight(0xb0a8ff, 0.3));
 
   const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
-  const gltf = await loader.loadAsync('nova/nova.vrm?v=2');
+  const gltf = await loader.loadAsync('nova/nova.vrm?v=2', (e) => { loadProgress = e.total ? e.loaded / e.total : 0.5; });
   const v = gltf.userData.vrm;
   VRMUtils.removeUnnecessaryVertices(gltf.scene); VRMUtils.combineSkeletons(gltf.scene); VRMUtils.rotateVRM0(v);
   v.scene.traverse((o) => { o.frustumCulled = false; });
@@ -216,6 +216,7 @@ async function load() {
   vrm = v;
 }
 // starts downloading as soon as the module is imported; shown once init() has given it a place
+let loadProgress = 0; // 0..1, for the loading screen
 const ready = load().catch((e) => { console.error('Nova failed to load', e); return null; });
 function mount() {
   if (!vrm || !root || canvas.parentNode) return;
@@ -374,6 +375,8 @@ export const Nova = {
   // resting face (mind.js sets it from her mood)
   setWarmth(k) { warmth = Math.max(0, Math.min(1, k)); applyWarmth(); },
   get warmth() { return warmth; },
+  get loadProgress() { return loadProgress; },
+  whenLoaded: ready.then((v) => v !== null), // false: the model failed (NO SIGNAL)
   setBase(f, amt = 1) { if (mode === 'dream' || mode === 'awake') setBase(f, amt); },
   // glance, tilt, wave, turnAway {ms}, blink, lookUp {off}, closeEyes {ms}, leanIn, coverEars, crackle, sign <kind>
   act: doAct,

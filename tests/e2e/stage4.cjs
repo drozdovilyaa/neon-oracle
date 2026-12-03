@@ -39,15 +39,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.waitForFunction(() => !NeonAudio.speaking, null, { timeout: 15000 });
     await page.waitForTimeout(13000); // her line cooldown after the greeting
     const n0 = (await h.lines()).length, lips0 = await page.evaluate(() => window.__lipsSilent || 0);
-    const hair = await page.evaluate(() => { const f = N.faceCenter(); for (let dy = 0; dy < 260; dy += 3) for (const dx of [0, -20, 20]) if (N.regionAt(f.x + dx, f.y - dy) === 'hair') return { x: f.x + dx, y: f.y - dy }; return null; });
+    // some reactions are wordless (a smile) and then cool down: go round her face until one speaks
+    const spots = await page.evaluate(() => { const f = N.faceCenter(), out = {}; for (let dy = -120; dy < 260; dy += 3) for (const dx of [0, -20, 20, -40, 40]) { const k = N.regionAt(f.x + dx, f.y - dy); if (k && !out[k]) out[k] = { x: f.x + dx, y: f.y - dy }; } return out; });
+    const order = ['forehead', 'hair', 'cheek', 'nose', 'ear', 'mouth'].filter((k) => spots[k]);
     let said = [];
-    for (let k = 0; k < 4 && !said.length; k++) { // a reaction can sit out a cooldown: tap again
-      await Promise.all([touch('touchStart', hair.x, hair.y), touch('touchEnd')]);
+    for (let k = 0; k < 12 && !said.length; k++) {
+      const p = spots[order[k % order.length]];
+      await Promise.all([touch('touchStart', p.x, p.y), touch('touchEnd')]);
       await page.waitForTimeout(1000);
       said = (await h.lines()).slice(n0);
-      if (!said.length) await page.waitForTimeout(2500);
+      if (!said.length) await page.waitForTimeout(1500);
     }
-    c.ok(said.length >= 1, 'a line shows within 1 s: ' + said.map((l) => l.text).join(' | '));
+    c.ok(said.length >= 1, 'a line shows within 1 s: ' + said.map((l) => l.text).join(' | ') + (said.length ? '' : ' state ' + JSON.stringify(await page.evaluate(() => { const s = __mind.state; return { greeting: window.__greeting, greeted: s.greeted, ign: s.tapsIgnoredUntil, mood: s.mood, mode: s.mode, focus: s.focus, last: s.lastEvent, cls: document.querySelector('#app').className, lines: (window.__lines || []).map((l) => l.text) }; }))));
     c.ok((await page.evaluate(() => window.__lipsSilent || 0)) > lips0, 'silent lips for a clip not in yet');
     release(); // the clip arrives now, after its line: it must not start late
     let voiced = false;
@@ -55,6 +58,68 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     c.ok(!voiced, 'no voice starts late (6 s after the clips arrive)');
     c.ok(h.errors.length === 0, 'slow clips: no page errors ' + h.errors.join(' | '));
     await h.close();
+  }
+
+  const { STARTER } = await import(path.join(ROOT, 'voice-plan.js'));
+  const starter = STARTER(story);
+  const bootText = (page) => page.evaluate(() => { const b = document.querySelector('#boot'); return b ? b.textContent.replace(/\s+/g, ' ').trim() : ''; });
+  const bootGone = (page) => page.evaluate(() => { const b = document.querySelector('#boot'); return !b || b.classList.contains('gone') || getComputedStyle(b).display === 'none'; });
+  const errorsBut = (h, ok) => h.errors.filter((e) => !ok.some((r) => r.test(e)));
+  const MODEL_FAIL = [/Nova failed to load/, /Failed to load resource/, /404/];
+
+  // 2. boot: ESTABLISHING LINK n%, rising only, gone before dreaming, the starter pack in by then
+  {
+    const h = await open('?test=1&reset=1', { waitReady: false }); const { page } = h;
+    const seen = [];
+    for (let i = 0; i < 900 && !(await bootGone(page)); i++) { seen.push(await bootText(page)); await page.waitForTimeout(100); }
+    c.ok(seen.length > 0 && seen.every((t) => /^ESTABLISHING LINK \d{1,3}%$/.test(t)), 'boot text: ' + [...new Set(seen)].slice(0, 4).join(' / '));
+    const nums = seen.map((t) => +t.match(/\d+/)[0]);
+    c.ok(nums.every((n, i) => !i || n >= nums[i - 1]), 'percent never goes back: ' + [...new Set(nums)].join(','));
+    c.ok(!(await page.evaluate(() => document.querySelector('#app').classList.contains('dreaming'))) || nums.at(-1) === 100, 'not dreaming under the boot screen');
+    await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 30000 });
+    c.ok(await page.evaluate((s) => s.every((t) => NeonAudio.hasClip(t)), starter), 'starter pack in by dreaming');
+    c.ok(h.errors.length === 0, 'boot: no page errors ' + h.errors.join(' | '));
+
+    // 3. a cached revisit: the screen holds ≥ 400 ms and hands over as soon as everything is in
+    await page.reload(); await page.waitForFunction(() => window.__boot && window.__boot.doneAt, null, { timeout: 90000 });
+    const b = await page.evaluate(() => window.__boot);
+    c.ok(b.doneAt - b.shownAt >= 400, 'held at least 400 ms: ' + Math.round(b.doneAt - b.shownAt));
+    c.ok(b.readyAt && b.doneAt - Math.max(b.readyAt, b.shownAt + 400) < 300, 'hands over at once when ready: ' + JSON.stringify(b));
+    await h.close();
+  }
+
+  // 4. the model 404s: the screen still goes, NO SIGNAL, and a scan still reads your future
+  {
+    const h = await open('?test=1&reset=1', { waitReady: false, before: (ctx) => ctx.route(/nova\.vrm/, (r) => r.fulfill({ status: 404, body: 'gone' })) }); const { page, touch } = h;
+    await page.waitForFunction(() => { const b = document.querySelector('#boot'); return !b || b.classList.contains('gone'); }, null, { timeout: 10000 }).catch(() => {});
+    c.ok(await bootGone(page), 'model 404: boot screen gone');
+    c.ok((await page.evaluate(() => document.querySelector('.call-tag').textContent)) === 'NO SIGNAL', 'NO SIGNAL shown');
+    await wake(h).catch(() => {});
+    const pad = await page.locator('#pad').boundingBox(), x = pad.x + pad.width / 2, y = pad.y + pad.height / 2;
+    await touch('touchStart', x, y); await page.waitForTimeout(3400); await touch('touchEnd');
+    await page.waitForFunction(() => document.querySelector('#app').dataset.state === 'result', null, { timeout: 30000 }).catch(() => {});
+    c.ok((await page.evaluate(() => document.querySelector('#app').dataset.state)) === 'result', 'model 404: a scan still gives a result');
+    c.ok(errorsBut(h, MODEL_FAIL).length === 0, 'model 404: no other errors ' + errorsBut(h, MODEL_FAIL).join(' | '));
+    await h.close();
+  }
+
+  // 5. the model never answers: the screen gives up at 25 s and she starts dreaming
+  {
+    const h = await open('?test=1&reset=1', { waitReady: false, before: (ctx) => ctx.route(/nova\.vrm/, () => {}) }); const { page } = h;
+    const t0 = Date.now();
+    await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 40000 }).catch(() => {});
+    c.ok(await bootGone(page), 'stalled model: boot screen gone');
+    c.ok(Date.now() - t0 < 32000, 'stalled model: dreaming by ~26 s (' + Math.round((Date.now() - t0) / 1000) + ' s)');
+    await h.close();
+  }
+
+  // 6. ?p= doesn't wait for the clips
+  {
+    const h = await open('?test=1&p=koi', { before: holdClips(null) }); const { page } = h;
+    await page.waitForFunction(() => document.querySelector('#pTitle').textContent === 'KOI STREAM', null, { timeout: 15000 }).catch(() => {});
+    c.ok((await page.evaluate(() => document.querySelector('#pTitle').textContent)) === 'KOI STREAM', '?p=koi with clips held');
+    c.ok(await bootGone(page), '?p=koi: boot screen gone');
+    release(); await h.close();
   }
 
   c.done();
