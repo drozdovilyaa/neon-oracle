@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { allTexts } from '../../story.js';
+import { allTexts as storyTexts } from '../../story.js';
+import { allReadouts } from '../../predictions.js';
+const allTexts = () => [...storyTexts(), ...allReadouts()];
 import { pendingLines, speakable, norm } from '../../tools/voice/lines.mjs';
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../../voice/lines.json', import.meta.url)));

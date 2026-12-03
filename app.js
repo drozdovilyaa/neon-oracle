@@ -7,6 +7,7 @@ import { createMind } from './mind.js?v=1796315325';
 import * as story from './story.js?v=1796315325';
 import { startSenses, createTaps } from './senses.js?v=1796315325';
 import { createProgress } from './progress.js?v=1796315325';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796315325';
 import { createLayers } from './layers.js?v=1796315325';
 
   const $ = (s) => document.querySelector(s);
@@ -33,91 +34,10 @@ import { createLayers } from './layers.js?v=1796315325';
   /* ------------------------------------------------------------------ */
   /* Predictions                                                         */
   /* ------------------------------------------------------------------ */
-  const PREDICTIONS = [
-    {
-      id: 'wealth', title: 'CREDIT SURGE', scene: 'credits',
-      accent: '#f9f002', accent2: '#ff9d00',
-      text: `A forgotten side project starts paying out. When the strange offer comes, say yes.`,
-    },
-    {
-      id: 'love', title: 'HEART.EXE', scene: 'heartbeat',
-      accent: '#ff2b6a', accent2: '#ff2bd6',
-      text: `Someone in your contacts runs a compatible protocol. Send the first ping.`,
-    },
-    {
-      id: 'travel', title: 'OUTRUN PROTOCOL', scene: 'synthwave',
-      accent: '#ff6a3d', accent2: '#ff2bd6',
-      text: `The trip you keep postponing finally compiles. Pack light, skip the map.`,
-    },
-    {
-      id: 'career', title: 'SYSTEM UPGRADE', scene: 'wireframe',
-      accent: '#00f0ff', accent2: '#7a5cff',
-      text: `A hidden branch of your skill tree unlocks. It installs when you stop asking permission.`,
-    },
-    {
-      id: 'health', title: 'BIO-SYNC', scene: 'helix',
-      accent: '#39ff88', accent2: '#00f0ff',
-      text: `Water, sleep, night walks under neon. By autumn: full system restore.`,
-    },
-    {
-      id: 'knowledge', title: 'NEURAL ROUTING', scene: 'circuits',
-      accent: '#00ffd5', accent2: '#f9f002',
-      text: `One new idea rewires everything. Follow the question that keeps you awake.`,
-    },
-    {
-      id: 'luck', title: 'VOLTAGE OF FORTUNE', scene: 'lightning',
-      accent: '#b388ff', accent2: '#00f0ff',
-      text: `Lightning strikes twice this year. Buy the ticket. Take the call.`,
-    },
-    {
-      id: 'network', title: 'SIGNAL MESH', scene: 'network',
-      accent: '#3a9bff', accent2: '#ff2bd6',
-      text: `A stranger on a late train becomes an ally. Every node you light lights you back.`,
-    },
-    {
-      id: 'change', title: 'HYPERJUMP', scene: 'warp',
-      accent: '#ffffff', accent2: '#00f0ff',
-      text: `A big change arrives fast. Don't brake — your next version is waiting.`,
-    },
-    {
-      id: 'creativity', title: 'FREQUENCY SHIFT', scene: 'spectrum',
-      accent: '#ff2bd6', accent2: '#00f0ff',
-      text: `Something you make this year travels far. Release it unfinished.`,
-    },
-  ];
-
-  // Rare golden prophecies (~1 in 20 readings)
-  const LEGENDARY_CHANCE = 0.05;
-  const LEGENDARY = [
-    {
-      id: 'golden', title: 'THE GOLDEN TIMELINE', scene: 'legendary', legendary: true,
-      accent: '#ffd700', accent2: '#ff9d00',
-      text: `Every timeline converges on you. This is the year the oracle was waiting for.`,
-    },
-    {
-      id: 'zeroday', title: 'ZERO-DAY BLESSING', scene: 'legendary', legendary: true,
-      accent: '#ffd700', accent2: '#ff9d00',
-      text: `A rare exploit in fate opens just for you. Use it before the patch.`,
-    },
-    {
-      id: 'overclock', title: 'OVERCLOCKED SOUL', scene: 'legendary', legendary: true,
-      accent: '#ffd700', accent2: '#ff9d00',
-      text: `Your core runs above spec all year. Whatever you start finishes brilliant.`,
-    },
-  ];
-  const ALL = PREDICTIONS.concat(LEGENDARY);
-
-  // Prediction is derived from the reading's seed (touch data + time), never the same twice in a row.
+  // Predictions live in predictions.js; never the same twice in a row
   let lastId = '';
-  function choose(seed, forceLegendary = false) {
-    let pred;
-    if (forceLegendary || (seed % 1000) / 1000 < LEGENDARY_CHANCE) {
-      pred = LEGENDARY[(seed >>> 10) % LEGENDARY.length];
-    } else {
-      let i = (seed >>> 4) % PREDICTIONS.length;
-      if (PREDICTIONS[i].id === lastId) i = (i + 1) % PREDICTIONS.length;
-      pred = PREDICTIONS[i];
-    }
+  function choose(seed, opts = {}) {
+    const pred = choosePrediction({ seed, lastId, ...opts });
     lastId = pred.id;
     return pred;
   }
@@ -1249,7 +1169,10 @@ import { createLayers } from './layers.js?v=1796315325';
     setTimeout(() => beep(1320, 0.18, 'triangle', 0.05), 120);
     pushLog('> IDENTITY CONFIRMED');
     const a = analyze();
-    const pred = choose(a.seed, params.get('legendary') === '1');
+    const pred = choose(a.seed, {
+      forceLegendary: params.get('legendary') === '1',
+      found: progress.found.length, seenBleed: progress.seenBleed || [], ended: progress.ended, endingReady: false,
+    });
     setIntensity(8);
     // she gasps as your print streams into her
     Nova.setMode('absorb');
@@ -1326,7 +1249,7 @@ import { createLayers } from './layers.js?v=1796315325';
       beep(330, 0.3, 'sine', 0.04);
       scramble(title, pred.title, 1100).then(() => {
         if (my !== run) return;
-        Audio.speak(`${pred.title}. ${pred.text}`);
+        Audio.speak(readout(pred));
         typewrite(pred.text, () => {
           card.classList.add('done');
           screenResult.classList.add('done');

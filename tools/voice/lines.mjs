@@ -4,6 +4,7 @@
 // `say` what the voice model reads (sentence case: the model spells out words in capitals).
 import fs from 'node:fs';
 import { allTexts } from '../../story.js';
+import { allReadouts } from '../../predictions.js';
 
 const ROOT = new URL('../../', import.meta.url);
 export const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -21,7 +22,7 @@ const slug = (t) => speakable(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 export function pendingLines() {
   const manifest = JSON.parse(fs.readFileSync(new URL('voice/lines.json', ROOT)));
   const taken = new Set(Object.values(manifest)), out = {};
-  for (const { text, say } of allTexts()) {
+  for (const { text, say } of [...allTexts(), ...allReadouts()]) {
     if (manifest[norm(text)]) continue;
     let id = 'n-' + slug(text), k = 2;
     while (taken.has(id) || out[id]) id = `n-${slug(text)}-${k++}`;
