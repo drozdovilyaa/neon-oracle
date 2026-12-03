@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { allTexts as storyTexts } from '../../story.js';
+import { allVoiced } from '../../voice-plan.js';
+import * as story from '../../story.js';
 import { allReadouts } from '../../predictions.js';
-const allTexts = () => [...storyTexts(), ...allReadouts()];
+// everything she can say, with the trance year from now through 2030
+const allTexts = () => { const seen = new Set(), out = []; for (let y = new Date().getFullYear() + (new Date().getMonth() >= 8 ? 1 : 0); y <= 2030; y++) for (const u of allVoiced(y, story, allReadouts().map((r) => r.text))) if (!seen.has(u.text)) { seen.add(u.text); out.push(u); } return out; };
 import { pendingLines, speakable, norm } from '../../tools/voice/lines.mjs';
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../../voice/lines.json', import.meta.url)));

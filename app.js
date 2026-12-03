@@ -9,6 +9,7 @@ import { startSenses, createTaps } from './senses.js?v=1796319962';
 import { createProgress } from './progress.js?v=1796319962';
 import { ALL, readout, choosePrediction } from './predictions.js?v=1796319962';
 import { createLayers } from './layers.js?v=1796319962';
+import { TRANCE_LINES as tranceLines, APP_LINES } from './voice-plan.js?v=1796318174';
 import { makeScenes } from './scenes.js?v=1796319962';
 
   const $ = (s) => document.querySelector(s);
@@ -1078,7 +1079,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   let run = 0; // bumps on every new reading / reset, cancels stale timers
-  const TRANCE_LINES = ['LOOK INTO MY EYES', 'LET YOUR TIMELINE UNFOLD', `I SEE ${YEAR}`];
+  const TRANCE_LINES = tranceLines(YEAR);
   const LINE_MS = 1500, LINE_FADE_MS = 700, REVEAL_DELAY_MS = 2200;
 
   const root = document.documentElement.style;
@@ -1485,7 +1486,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
     paintSnd();
-    if (!Audio.muted) { markGreeted(); Audio.speak('Voice online.'); }
+    if (!Audio.muted) { markGreeted(); Audio.speak(APP_LINES(YEAR).at(-1)); } // 'Voice online.'
   });
   paintSnd();
 

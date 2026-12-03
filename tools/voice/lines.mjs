@@ -3,8 +3,16 @@
 // Output: { id: { say, key, speed } } — `key` is the text the app looks the clip up by (normalised),
 // `say` what the voice model reads (sentence case: the model spells out words in capitals).
 import fs from 'node:fs';
-import { allTexts } from '../../story.js';
+import * as story from '../../story.js';
 import { allReadouts } from '../../predictions.js';
+import { allVoiced } from '../../voice-plan.js';
+
+// every voiced line, with the trance year from now through 2030
+function everything() {
+  const seen = new Set(), out = [], readouts = allReadouts().map((r) => r.text);
+  for (let y = new Date().getFullYear() + (new Date().getMonth() >= 8 ? 1 : 0); y <= 2030; y++) for (const u of allVoiced(y, story, readouts)) if (!seen.has(u.text)) { seen.add(u.text); out.push(u); }
+  return out;
+}
 
 const ROOT = new URL('../../', import.meta.url);
 export const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -22,7 +30,7 @@ const slug = (t) => speakable(t).toLowerCase().replace(/[^a-z0-9]+/g, '-').repla
 export function pendingLines() {
   const manifest = JSON.parse(fs.readFileSync(new URL('voice/lines.json', ROOT)));
   const taken = new Set(Object.values(manifest)), out = {};
-  for (const { text, say } of [...allTexts(), ...allReadouts()]) {
+  for (const { text, say } of everything()) {
     if (manifest[norm(text)]) continue;
     let id = 'n-' + slug(text), k = 2;
     while (taken.has(id) || out[id]) id = `n-${slug(text)}-${k++}`;
