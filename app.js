@@ -947,17 +947,17 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
   let lineToken = 0, lineDone = null;
   const tracing = params.get('test') === '1' || params.get('debug') === '1';
   if (tracing) window.__lines = [];
-  function endLine() {
+  function endLine(cut = false) {
     lineToken++;
     clearTimeout(lineTimer);
     lineEl.classList.remove('show'); app.classList.remove('speaking-line');
     if (tracing && window.__lines.length) { const l = window.__lines[window.__lines.length - 1]; if (l.off == null) l.off = performance.now(); }
-    const done = lineDone; lineDone = null; if (done) done();
+    const done = lineDone; lineDone = null; if (done) done(cut ? { cut: true } : undefined);
   }
   function showLine(text, say, onDone) {
     // another voice is playing (her greeting): skip the words rather than show text she isn't saying
     if (!lineDone && Audio.speaking) { if (onDone) onDone(); return; }
-    if (lineDone || lineEl.classList.contains('show')) { endLine(); Audio.stopVoice(); } // a new line cuts the old one
+    if (lineDone || lineEl.classList.contains('show')) { endLine(true); Audio.stopVoice(); } // a new line cuts the old one
     const my = ++lineToken;
     lineDone = onDone || (() => {});
     lineEl.textContent = text;
@@ -1012,7 +1012,7 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
     idleT = 0;
     if (!app.classList.contains('dreaming')) return;
     app.classList.remove('dreaming');
-    if (lineDone) { endLine(); Audio.stopVoice(); } // voice and text go together
+    if (lineDone) { endLine(true); Audio.stopVoice(); } // voice and text go together
     hint.classList.remove('error');
     hint.textContent = HINT_IDLE;
     setIntensity(1);
@@ -1148,7 +1148,7 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
       ? { w: e.width || 0, h: e.height || 0, pressures: [e.pressure || 0], type: e.pointerType || 'mouse', x0: e.clientX, y0: e.clientY, tremor: 0, id: e.pointerId }
       : { w: 0, h: 0, pressures: [0], type: 'keyboard', x0: 0, y0: 0, tremor: 0, id: -1 };
     hint.classList.remove('error');
-    if (lineDone) { endLine(); Audio.stopVoice(); } // the scan has her full attention
+    if (lineDone) { endLine(true); Audio.stopVoice(); } // the scan has her full attention
     Nova.setMode('scan');
     setState('scanning');
     log.textContent = '';

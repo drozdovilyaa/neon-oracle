@@ -1,0 +1,173 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { world } from './world.mjs';
+import { createProgress } from '../../progress.js';
+import { MEMORIES, PERMISSION, REACTIONS, STORIES } from '../../story.js';
+
+const prog = (found = []) => {
+  const m = new Map();
+  const p = createProgress({ memories: MEMORIES, storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) } });
+  found.forEach((id) => p.add(id, true));
+  return p;
+};
+const mem = (id) => MEMORIES.find((m) => m.id === id);
+const texts = (units) => units.map((u) => u.text);
+const reactionTexts = (k) => REACTIONS[k].flat().map((u) => u.text).filter(Boolean);
+const all = { motion: true, cam: true, mic: true };
+
+test('window unlocks after 40 s quiet, only after greeted', () => {
+  const progress = prog(), w = world({ progress }); w.mind.setMode('idle');
+  w.run(60000);
+  assert.deepEqual(progress.found, [], 'not before greeted');
+  w.mind.event({ type: 'greeted' }); w.run(41000);
+  assert.deepEqual(progress.found, ['window']);
+  w.run(20000);
+  const d = w.log.findIndex((x) => x.k === 'discover' && x.id === 'window');
+  assert.ok(d >= 0, 'discover called');
+  const said = w.log.slice(d).filter((x) => x.k === 'say').map((x) => x.text);
+  assert.deepEqual(said.slice(0, 2), texts(mem('window').lines));
+  const lastLine = w.log.findIndex((x) => x.k === 'say' && x.text === mem('window').lines.at(-1).text);
+  const chime = w.log.findIndex((x) => x.k === 'chime');
+  assert.ok(chime > lastLine, 'chime after the last line');
+  assert.ok(w.log[d - 1].k === 'feel' && w.log[d - 1].name === 'shock', 'shock before discover');
+  assert.ok(w.log.find((x) => x.k === 'say' && x.text === mem('window').lines[0].text).t - w.log[d].t >= 2000, 'layer fades in first');
+});
+
+test('pat before window gives the reaction, no memory', () => {
+  const progress = prog(), w = world({ progress }); w.mind.setMode('idle');
+  w.mind.event({ type: 'greeted' }); w.mind.event({ type: 'pat' }); w.run(3000);
+  assert.deepEqual(progress.found, []);
+  assert.ok(w.says().some((x) => reactionTexts('pat').includes(x.text)));
+});
+
+test('pat after window unlocks kai and skips the pat reaction', () => {
+  const progress = prog(['window']), w = world({ progress }); w.mind.setMode('idle');
+  w.mind.event({ type: 'greeted' }); w.mind.event({ type: 'pat' }); w.run(12000);
+  assert.deepEqual(progress.found, ['window', 'kai']);
+  const said = w.says().map((x) => x.text);
+  assert.deepEqual(said.slice(0, 2), texts(mem('kai').lines));
+  assert.ok(!said.some((t) => reactionTexts('pat').includes(t)));
+});
+
+test('heavy locked below 4 found', () => {
+  const progress = prog(['window', 'kai']), w = world({ progress }); w.mind.setMode('idle');
+  w.mind.event({ type: 'returned', ms: 20000 }); w.run(5000);
+  assert.deepEqual(progress.found, ['window', 'kai']);
+});
+
+test('memory found during result is saved now, spoken after back to idle', () => {
+  const progress = prog(['window', 'kai', 'blackout', 'dark']), w = world({ progress });
+  w.mind.setMode('busy'); w.mind.event({ type: 'returned', ms: 20000 });
+  assert.ok(progress.has('chair'), 'saved at once');
+  w.mind.setMode('result'); w.run(15000);
+  assert.equal(w.says().length, 0, 'nothing said during the ritual');
+  assert.ok(!w.log.some((x) => x.k === 'discover'));
+  w.mind.setMode('idle'); w.run(12000);
+  assert.deepEqual(w.says().map((x) => x.text).slice(0, 2), texts(mem('chair').lines));
+});
+
+test('taps during a memory do not cancel or speak', () => {
+  const progress = prog(['window']), w = world({ progress }); w.mind.setMode('idle');
+  w.mind.event({ type: 'pat' }); w.run(2500);
+  for (const type of ['tap:cheek', 'tap:nose', 'shake:light', 'tap:forehead']) { w.mind.event({ type }); w.run(1600); }
+  w.run(8000);
+  const said = w.says().map((x) => x.text);
+  assert.deepEqual(said, texts(mem('kai').lines));
+  assert.ok(w.log.some((x) => x.k === 'feel' && x.name === 'dizzy'), 'reaction feels still happen');
+  assert.ok(w.log.some((x) => x.k === 'chime'));
+});
+
+test('a scan mid-memory replays the cut line afterwards', () => {
+  const progress = prog(['window']), w = world({ progress, lineMs: 3000 }); w.mind.setMode('idle');
+  w.mind.event({ type: 'pat' }); w.run(2500); // first line is being said
+  w.mind.setMode('busy'); w.run(10000); w.mind.setMode('idle'); w.run(15000);
+  const said = w.says().map((x) => x.text);
+  assert.deepEqual(said.filter((t) => t === mem('kai').lines[0].text).length, 2, 'cut line said again');
+  assert.equal(said.at(-1), mem('kai').lines.at(-1).text);
+});
+
+test('blackout via 3 hard shakes; via rubs only when motion unavailable', () => {
+  let p = prog(['window']), w = world({ progress: p, avail: () => all }); w.mind.setMode('idle');
+  for (let i = 0; i < 3; i++) { w.mind.event({ type: 'rub' }); w.run(2000); }
+  assert.ok(!p.has('blackout'), 'rubs ignored while motion works');
+  for (let i = 0; i < 3; i++) { w.mind.event({ type: 'shake:hard' }); w.run(2000); }
+  assert.ok(p.has('blackout'));
+  p = prog(['window']); w = world({ progress: p, avail: () => ({ ...all, motion: false }) }); w.mind.setMode('idle');
+  w.mind.event({ type: 'rub' }); w.run(2000); assert.ok(!p.has('blackout'));
+  w.mind.event({ type: 'rub' }); w.run(100); assert.ok(p.has('blackout'));
+});
+
+test('dark and wave alternatives only without a camera', () => {
+  let p = prog(['window']), w = world({ progress: p, avail: () => all }); w.mind.setMode('idle');
+  w.mind.event({ type: 'coverEyes' }); w.mind.event({ type: 'stroke' }); w.run(100);
+  assert.deepEqual(p.found, ['window']);
+  p = prog(['window']); w = world({ progress: p, avail: () => ({ ...all, cam: false }) }); w.mind.setMode('idle');
+  w.mind.event({ type: 'coverEyes' }); w.run(15000); w.mind.event({ type: 'stroke' }); w.run(100);
+  assert.deepEqual(p.found, ['window', 'dark', 'wave']);
+});
+
+test('hint picks only reachable routes', () => {
+  const p = prog(['window', 'kai']), w = world({ progress: p, avail: () => ({ motion: true, cam: false, mic: false }) });
+  w.mind.setMode('idle'); w.mind.event({ type: 'greeted' }); w.run(20 * 60000, 500);
+  const said = new Set(w.says().map((x) => x.text));
+  for (const t of [...texts(mem('voice').hints), ...texts(mem('wave').hints), ...texts(mem('dark').hints)]) assert.ok(!said.has(t), 'unreachable hint: ' + t);
+  assert.ok([...texts(mem('wave').altHints), ...texts(mem('dark').altHints)].some((t) => said.has(t)), 'an alt hint was given');
+  assert.ok(![...texts(mem('chair').hints), ...texts(mem('room7').hints)].some((t) => said.has(t)), 'no heavy hints below 4');
+});
+
+test('hints wait at least 2 minutes between each other', () => {
+  const p = prog(['window']), w = world({ progress: p });
+  w.mind.setMode('idle'); w.mind.event({ type: 'greeted' }); w.run(30 * 60000, 500);
+  const hintTexts = new Set(MEMORIES.flatMap((m) => [...m.hints, ...(m.altHints || [])]).map((u) => u.text));
+  const at = w.says().filter((x) => hintTexts.has(x.text)).map((x) => x.t);
+  assert.ok(at.length >= 3, 'some hints: ' + at.length);
+  for (let i = 1; i < at.length; i++) assert.ok(at[i] - at[i - 1] >= 120000);
+});
+
+test('permission ask after window when media unknown; answers', () => {
+  const none = () => ({ motion: false, cam: false, mic: false });
+  let p = prog(), w = world({ progress: p, avail: none }); w.mind.setMode('idle');
+  w.mind.event({ type: 'greeted' }); w.run(65000);
+  const said = w.says().map((x) => x.text);
+  assert.ok(said.indexOf(PERMISSION.ask.text) > said.indexOf(mem('window').lines.at(-1).text));
+  assert.ok(w.log.some((x) => x.k === 'ask'));
+  w.mind.event({ type: 'media', ok: false }); w.run(3000);
+  assert.ok(w.says().some((x) => x.text === PERMISSION.no.text)); assert.equal(p.media, 'declined');
+  p = prog(); w = world({ progress: p, avail: none }); w.mind.setMode('idle');
+  w.mind.event({ type: 'greeted' }); w.run(65000); w.mind.event({ type: 'media', ok: true }); w.run(3000);
+  assert.ok(!w.says().some((x) => x.text === PERMISSION.no.text)); assert.equal(p.media, 'granted');
+  p = prog(); p.setMedia('declined'); w = world({ progress: p, avail: none }); w.mind.setMode('idle');
+  w.mind.event({ type: 'greeted' }); w.run(65000);
+  assert.ok(!w.log.some((x) => x.k === 'ask'), 'not asked again');
+});
+
+test('stories with need wait for enough memories', () => {
+  const firsts = (need) => STORIES.filter((s) => (s.need || 0) === need).map((s) => s.steps[0].text);
+  let w = world({ progress: prog() }); w.mind.setMode('idle'); w.run(40 * 60000, 500);
+  let said = new Set(w.says().map((x) => x.text));
+  for (const n of [2, 4, 6, 8]) for (const t of firsts(n)) assert.ok(!said.has(t), 'too early: ' + t);
+  w = world({ progress: prog(['window', 'kai', 'blackout', 'dark']) }); w.mind.setMode('idle'); w.run(60 * 60000, 500);
+  said = new Set(w.says().map((x) => x.text));
+  assert.ok([...firsts(2), ...firsts(4)].some((t) => said.has(t)), 'tinted story told');
+  for (const n of [6, 8]) for (const t of firsts(n)) assert.ok(!said.has(t));
+});
+
+test('rescan n=3 unlocks name', () => {
+  const p = prog(['window']), w = world({ progress: p }); w.mind.setMode('idle');
+  w.mind.event({ type: 'rescan', n: 2 }); w.run(2000); assert.ok(!p.has('name'));
+  w.mind.event({ type: 'rescan', n: 3 }); w.run(100); assert.ok(p.has('name'));
+});
+
+test('unlock(id) forces a memory (debug) and state shows found and focus', () => {
+  const p = prog(), w = world({ progress: p }); w.mind.setMode('idle');
+  w.mind.unlock('chair'); w.run(2500);
+  assert.deepEqual(w.mind.state.found, ['chair']); assert.equal(w.mind.state.focus, 'memory');
+});
+
+test('a memory line cut by the display (scan started) is said again', () => {
+  const progress = prog(['window']), w = world({ progress, lineMs: 3000 }); w.mind.setMode('idle');
+  w.mind.event({ type: 'pat' }); w.run(2500);
+  w.cut(); w.mind.setMode('busy'); w.run(10000); w.mind.setMode('idle'); w.run(15000);
+  const said = w.says().map((x) => x.text);
+  assert.equal(said.filter((t) => t === mem('kai').lines[0].text).length, 2, 'cut line said again: ' + said.join(' | '));
+});

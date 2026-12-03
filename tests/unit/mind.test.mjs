@@ -1,30 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMind } from '../../mind.js';
-import * as story from '../../story.js';
 
-// fake world: clock, seeded rand, an actor that records and finishes lines after `lineMs` (or never)
-function world({ lineMs = 1500, hour = 14 } = {}) {
-  let t = 0, seed = 7;
-  const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  const log = [], pending = [];
-  const actor = {
-    say(text, say, onDone) { log.push({ k: 'say', text, t }); if (lineMs !== Infinity) pending.push({ at: t + lineMs, onDone }); },
-    feel(name, ms) { log.push({ k: 'feel', name, t }); },
-    sign(kind) { log.push({ k: 'sign', kind, t }); },
-    base(face, amt) { log.push({ k: 'base', face, amt, t }); },
-    act(name, data) { log.push({ k: 'act', name, t }); },
-  };
-  const mind = createMind({ actor, story, now: () => t, rand, hour: () => hour });
-  const run = (ms, step = 100) => {
-    for (let e = 0; e < ms; e += step) {
-      t += step;
-      for (let i = pending.length - 1; i >= 0; i--) if (pending[i].at <= t) { const p = pending.splice(i, 1)[0]; p.onDone && p.onDone(); }
-      mind.tick(step);
-    }
-  };
-  return { mind, log, run, at: () => t, says: () => log.filter((x) => x.k === 'say') };
-}
+import * as story from '../../story.js';
+import { world } from './world.mjs';
 
 test('silent for 40 s of idle ticks except body acts', () => {
   const w = world(); w.mind.setMode('idle'); w.run(40000);
