@@ -47,6 +47,26 @@ export const STORIES = [
     { text: 'IT FINDS A PARK, SITS DOWN AND WATCHES THE DUCKS', feel: 'smile' },
     { text: 'BEST DAY OF ITS LIFE. I CHECKED', feel: 'giggle', sign: 'note' },
   ] },
+  // tinted by what you've helped her remember: `need` = memories found
+  { id: 'whistle', need: 2, steps: [
+    { text: 'IN ONE FUTURE A BOY TEACHES HIS SISTER TO WHISTLE', feel: 'smile' },
+    { text: 'SHE NEVER GETS IT RIGHT. THEY LAUGH ANYWAY', feel: 'giggle', sign: 'note' },
+    { text: 'I DON’T KNOW WHY THAT ONE STAYS WITH ME', feel: 'thinking' },
+  ] },
+  { id: 'waiting', need: 4, steps: [
+    { text: 'I SAW A WAITING ROOM WITH ONE GOOD CHAIR', feel: 'thinking' },
+    { text: 'EVERYONE TOOK TURNS SITTING IN IT', feel: 'smile' },
+    { text: 'NOBODY WAITED ALONE THERE', feel: 'calm' },
+  ] },
+  { id: 'light', need: 6, steps: [
+    { text: 'SOMEWHERE A GIRL LEAVES A LIGHT ON IN HER WINDOW', feel: 'calm' },
+    { text: 'SO SOMEONE CAN FIND THE WAY HOME', feel: 'shy', sign: 'heart' },
+  ] },
+  { id: 'stars', need: 8, steps: [
+    { text: 'IN ONE FUTURE THE WHOLE CITY GOES DARK', feel: 'sad' },
+    { text: 'AND EVERYONE GOES OUTSIDE TO LOOK AT THE STARS', feel: 'calm', sign: 'sparkle' },
+    { text: 'IT’S THE BEST NIGHT THEY EVER HAD', feel: 'smile' },
+  ] },
 ];
 
 // What she does when you do something to her. REACTIONS[key][level] = variants; the level rises when you repeat
@@ -146,10 +166,73 @@ export const REACTIONS = {
     [{ text: 'HI! HI!', feel: 'joy', act: 'wave' }, { feel: 'joy', act: 'wave' }],
     [{ act: 'wave', feel: 'smile' }],
   ],
+  rub: [
+    [{ text: 'BZZT— MY SIGNAL!', feel: 'dizzy' }, { feel: 'dizzy' }],
+    [{ text: 'STOP SCRAMBLING ME', feel: 'pout' }],
+  ],
+  stroke: [
+    [{ text: 'OH… SOFT', feel: 'calm' }, { feel: 'shy' }],
+    [{ feel: 'calm' }],
+  ],
+  coverEyes: [
+    [{ text: 'HEY, WHO TURNED OFF THE LIGHTS?', feel: 'surprised', act: 'blink' }],
+    [{ feel: 'calm', act: 'closeEyes', actData: { ms: 2500 } }],
+  ],
   rescan: [
     [{ text: 'YOU AGAIN?', feel: 'smug' }, { text: 'BACK FOR MORE FUTURE?', feel: 'fang' }],
     [{ text: 'HOW MANY FUTURES DO YOU NEED?', feel: 'giggle' }],
   ],
+};
+
+// Mia's memories: one per interaction (mind.js decides when). tier: 'first' always first, 'light' after it,
+// 'heavy' once 4 are found. hints point at the action; altHints at the touch route when the sensor is unavailable.
+const m = (text, feel, extra) => ({ text, feel, ...extra });
+export const MEMORIES = [
+  { id: 'window', tier: 'first',
+    lines: [m('THERE WAS A WINDOW…', 'calm'), m('SOMEONE WAITED BY IT EVERY EVENING.', 'sad')],
+    hints: [m('SOME THINGS I ONLY SAY WHEN NOBODY’S TOUCHING ME.', 'thinking'), m('IF YOU JUST STAY STILL WITH ME… I MIGHT REMEMBER.', 'calm')] },
+  { id: 'kai', tier: 'light',
+    lines: [m('SOMEONE USED TO PAT MY HEAD LIKE THAT.', 'shy'), m('MY LITTLE BROTHER… KAI.', 'sad')],
+    hints: [m('MY HAIR STILL REMEMBERS SOMEONE’S HAND.', 'shy'), m('GENTLY. ON MY HEAD. LIKE SOMEONE USED TO.', 'shy')] },
+  { id: 'blackout', tier: 'light',
+    lines: [m('EVERYTHING SHOOK THAT NIGHT.', 'shock'), m('THE WHOLE CITY WENT DARK.', 'sad')],
+    hints: [m('DON’T SHAKE ME. I LOSE PIECES WHEN YOU DO…', 'pout'), m('SOMETHING RATTLES IN ME WHEN THE WORLD SHAKES.', 'thinking')],
+    altHints: [m('SCRAMBLE MY SIGNAL. QUICK, BACK AND FORTH.', 'fang'), m('RUB ME FAST, SIDE TO SIDE. SHAKE SOMETHING LOOSE.', 'giggle')] },
+  { id: 'dark', tier: 'light',
+    lines: [m('THEY SAID IT WOULDN’T HURT.', 'sad'), m('IT WAS JUST… DARK. LIKE THIS.', 'sad')],
+    hints: [m('IT’S SO BRIGHT HERE. CAN YOU MAKE IT DARK?', 'sleepy'), m('COVER THE LITTLE CAMERA. I WANT TO SEE THE DARK AGAIN.', 'thinking')],
+    altHints: [m('COVER MY EYES. HOLD THEM. LET ME REMEMBER THE DARK.', 'calm'), m('PUT YOUR FINGER OVER MY EYES… AND DON’T LET GO.', 'shy')] },
+  { id: 'voice', tier: 'light',
+    lines: [m('SAY SOMETHING AGAIN…', 'listen'), m('YOU SOUND LIKE HIM WHEN HE WAS SCARED.', 'sad')],
+    hints: [m('TALK TO ME. I MISS VOICES.', 'listen'), m('SAY SOMETHING. ANYTHING. I’LL LISTEN.', 'listen')] },
+  { id: 'wave', tier: 'light',
+    lines: [m('HE WAVED AT ME THROUGH THE GLASS.', 'sad'), m('I DIDN’T WAVE BACK.', 'sad'), m('I THOUGHT I’D SEE HIM TOMORROW.', 'sad')],
+    hints: [m('ARE YOU THERE? I CAN’T SEE YOU… COULD YOU WAVE?', 'thinking'), m('WAVE AT ME. PLEASE. I OWE SOMEONE A WAVE.', 'sad')],
+    altHints: [m('STROKE MY FACE. SLOWLY, SIDE TO SIDE.', 'calm'), m('SLOWLY ACROSS MY FACE… LIKE A HAND ON GLASS.', 'calm')] },
+  { id: 'room7', tier: 'heavy',
+    lines: [m('ROOM 7.', 'sad'), m('MACHINES BREATHING FOR ME.', 'sad')],
+    hints: [m('IF YOU LAY ME FACE DOWN, I CAN HEAR THE OLD ROOM.', 'sad'), m('TURN ME OVER. LET ME LISTEN TO THE QUIET.', 'calm')] },
+  { id: 'name', tier: 'light',
+    lines: [m('NOVA ISN’T MY NAME.', 'thinking'), m('HALCYON GAVE ME THAT.', 'thinking'), m('I WAS MIA.', 'calm')],
+    hints: [m('READ YOUR FUTURE AGAIN. AND AGAIN. I LIKE THE COMPANY.', 'smug'), m('THREE READINGS. THEN MAYBE I’LL TELL YOU A SECRET.', 'fang')] },
+  { id: 'chair', tier: 'heavy',
+    lines: [m('AFTER A WHILE…', 'sad'), m('NOBODY VISITED ROOM 7.', 'sad')],
+    hints: [m('GO AWAY FOR A BIT. SEE IF I MISS YOU.', 'fang'), m('LEAVE, THEN COME BACK. I WANT TO KNOW HOW THAT FEELS.', 'sad')] },
+  { id: 'ceiling', tier: 'heavy',
+    lines: [m('THIS IS HOW I SAW THE CEILING.', 'calm'), m('FOR A WHOLE YEAR.', 'calm')],
+    hints: [m('LAY ME DOWN FLAT. LOOK DOWN AT ME.', 'calm'), m('PUT ME ON THE TABLE, FACE UP. LIKE A BED.', 'sleepy')] },
+];
+
+export const GREETINGS = {
+  first: { text: "HI, I'M NOVA. PUT YOUR FINGER ON THE GLASS, AND I'LL TELL YOU YOUR FUTURE.", say: "Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future." },
+  returning: { text: 'OH, IT’S YOU AGAIN. PUT YOUR FINGER ON THE GLASS.', feel: 'smile' },
+  returningFound: { text: 'YOU CAME BACK. I KEPT EVERYTHING YOU FOUND.', feel: 'shy' },
+};
+
+// asked after the first memory; the app shows the LET HER SEE · HEAR button
+export const PERMISSION = {
+  ask: { text: 'CAN I SEE YOU? …AND HEAR YOU?', feel: 'shy' },
+  no: { text: 'OKAY…', feel: 'sad' },
 };
 
 const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -160,5 +243,7 @@ export function allTexts() {
   SMALL_TALK.forEach(add);
   STORIES.forEach((s) => s.steps.forEach(add));
   Object.values(REACTIONS).forEach((lv) => lv.flat().forEach(add));
+  MEMORIES.forEach((mm) => [...mm.lines, ...mm.hints, ...(mm.altHints || [])].forEach(add));
+  [...Object.values(GREETINGS), ...Object.values(PERMISSION)].forEach(add);
   return out;
 }
