@@ -239,3 +239,19 @@ test('available().motion false until a motion event with data', () => {
   assert.equal(s.available().motion, true);
   b.done();
 });
+
+test('a failing re-acquire backs off instead of retrying every sample', async () => {
+  const b = fakeBrowser();
+  let mode = 'idle', t = 0;
+  const s = startSenses({ emit() {}, getMode: () => mode, now: () => t, getUserMedia: () => b.getUserMedia, audioContext: () => b.audio, setInterval: b.setInterval });
+  await s.enableMedia();
+  mode = 'busy'; b.ticks[0](); await flush();
+  b.ok = false; mode = 'idle';
+  const before = b.calls;
+  for (let i = 0; i < 300; i++) { t += 100; b.ticks[0](); await flush(); } // 30 s of samples
+  const tries = (b.calls - before) / 2; // cam + mic per try
+  assert.ok(tries >= 1 && tries <= 6, 'tries in 30 s: ' + tries);
+  b.ok = true; for (let i = 0; i < 700; i++) { t += 100; b.ticks[0](); await flush(); }
+  assert.deepEqual(s.available(), { motion: false, cam: true, mic: true }, 'recovers later');
+  b.done();
+});

@@ -243,10 +243,14 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
   function setMode(m) {
     if (m === S.mode) return;
     // leaving mid-memory: the line that was cut is said again when she's back
+    const prev = S.mode;
     if (memSeq && !LIVE(m) && memSeq.saying !== null) { memSeq.i = memSeq.saying; memSeq.saying = null; memSeq.nextAt = 0; }
     S.mode = m; storyQ = null;
     // Nova.setMode resets her face, so the mood face is always sent again
-    if (m === 'dream' || m === 'idle') { S.nextBody = now() + between(BODY); S.base = ''; updateBase(); }
+    if (m === 'dream' || m === 'idle') {
+      S.nextBody = now() + between(BODY); S.base = ''; updateBase();
+      if (!LIVE(prev)) S.lastInput = now(); // back from a reading: stillness starts now, not at the scan
+    }
   }
 
   return {

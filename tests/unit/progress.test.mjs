@@ -62,3 +62,14 @@ test('unknown ids in storage are dropped', () => {
   const s = store(); s.setItem('neon-oracle-mind', JSON.stringify({ found: ['window', 'bogus', 'window', 'kai'], visits: 3 }));
   const p = mk(s); assert.deepEqual(p.found, ['window', 'kai']); assert.equal(p.visits, 3);
 });
+
+test('a localStorage whose lookup throws (storage blocked): no throw, works in memory', () => {
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('SecurityError: Access is denied'); } });
+  try {
+    const p = createProgress({ memories: MEMORIES });
+    assert.equal(p.add('window'), true); assert.equal(p.startVisit(), 1); p.setMedia('granted'); p.reset();
+  } finally {
+    if (desc) Object.defineProperty(globalThis, 'localStorage', desc); else delete globalThis.localStorage;
+  }
+});

@@ -178,3 +178,14 @@ test('no permission ask when the browser has no camera/mic API', () => {
   assert.ok(p.has('window')); assert.ok(!w.log.some((x) => x.k === 'ask'));
   assert.ok(!w.says().some((x) => x.text === PERMISSION.ask.text));
 });
+
+test('coming home from a long reading does not count as stillness', () => {
+  const p = prog(), w = world({ progress: p }); w.mind.setMode('idle');
+  w.mind.event({ type: 'greeted' }); w.run(5000);
+  w.mind.setMode('busy'); w.run(30000); w.mind.setMode('result'); w.run(25000);
+  w.mind.event({ type: 'input' }); // pressing AGAIN
+  w.mind.setMode('idle'); w.run(1000);
+  assert.ok(!p.has('window'), 'not on the way home');
+  w.run(40000);
+  assert.ok(p.has('window'), 'after 40 s of real stillness');
+});

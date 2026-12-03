@@ -2,12 +2,12 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796313929';
-import { createMind } from './mind.js?v=1796313929';
-import * as story from './story.js?v=1796313929';
-import { startSenses, createTaps } from './senses.js?v=1796313929';
-import { createProgress } from './progress.js?v=1796313929';
-import { createLayers } from './layers.js?v=1796313929';
+import { Nova } from './nova.js?v=1796315325';
+import { createMind } from './mind.js?v=1796315325';
+import * as story from './story.js?v=1796315325';
+import { startSenses, createTaps } from './senses.js?v=1796315325';
+import { createProgress } from './progress.js?v=1796315325';
+import { createLayers } from './layers.js?v=1796315325';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -960,7 +960,7 @@ import { createLayers } from './layers.js?v=1796313929';
   }
   function showLine(text, say, onDone) {
     // another voice is playing (her greeting): skip the words rather than show text she isn't saying
-    if (!lineDone && Audio.speaking) { if (onDone) onDone(); return; }
+    if (!lineDone && Audio.speaking) { if (onDone) onDone({ cut: true }); return; } // cut: the mind may say it again
     if (lineDone || lineEl.classList.contains('show')) { endLine(true); Audio.stopVoice(); } // a new line cuts the old one
     const my = ++lineToken;
     lineDone = onDone || (() => {});
@@ -1029,7 +1029,7 @@ import { createLayers } from './layers.js?v=1796313929';
   };
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796313929').then((m) => m.startDebug({ mind, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796315325').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1442,6 +1442,10 @@ import { createLayers } from './layers.js?v=1796313929';
     if (progress.media === 'granted') senses.enableMedia();
   };
   ['pointerup', 'keydown'].forEach((ev) => window.addEventListener(ev, onFirstGesture, { capture: true }));
+  // a desktop mouse wakes her just by moving: her greeting (and her memories) begin with the next click or key
+  ['pointerup', 'keydown'].forEach((ev) => window.addEventListener(ev, () => {
+    if (!greeted && app.dataset.state === 'idle' && !app.classList.contains('dreaming')) greet();
+  }, { capture: true }));
   window.addEventListener('pointermove', (e) => {
     if (swipe && e.pointerId === swipe.id) {
       swipe.trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });

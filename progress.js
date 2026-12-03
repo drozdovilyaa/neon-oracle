@@ -5,7 +5,9 @@
 const HEAVY_AFTER = 4;
 const fresh = () => ({ found: [], visits: 0, ended: false, lastVisit: 0, seenBleed: [], media: null });
 
-export function createProgress({ memories, storage = globalThis.localStorage, now = Date.now, key = 'neon-oracle-mind' }) {
+export function createProgress({ memories, storage, now = Date.now, key = 'neon-oracle-mind' }) {
+  // even reading window.localStorage throws when site data is blocked
+  if (storage === undefined) { try { storage = globalThis.localStorage; } catch (e) { storage = null; } }
   const tier = Object.fromEntries(memories.map((m) => [m.id, m.tier]));
   const first = memories.find((m) => m.tier === 'first')?.id;
   let d = load();

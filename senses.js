@@ -205,6 +205,7 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
   const CAM = { video: { facingMode: 'user', width: 160, height: 120 }, audio: false };
   const MIC = { audio: { echoCancellation: true, noiseSuppression: false }, video: false };
   let media = {}, granted = { cam: false, mic: false }, sampler = null, acquiring = null;
+  let retryAt = 0, backoff = 2000; // a failed re-acquire waits 2 s, then 4, 8… up to a minute
   async function acquire(want) {
     const gum = getUserMedia(); if (!gum) return;
     const get = (c) => Promise.resolve().then(() => gum(c)).catch(() => null);
@@ -247,7 +248,15 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
     const on = live(), t = now();
     if (!on) { if (media.cam || media.mic) release(); return; }
     if (acquiring) return;
-    if ((granted.cam && !media.cam) || (granted.mic && !media.mic)) { acquiring = acquire(granted).finally(() => { acquiring = null; }); return; }
+    if ((granted.cam && !media.cam) || (granted.mic && !media.mic)) {
+      if (t < retryAt) return;
+      acquiring = acquire(granted).finally(() => {
+        acquiring = null;
+        const ok = (!granted.cam || media.cam) && (!granted.mic || media.mic);
+        if (ok) backoff = 2000; else { retryAt = now() + backoff; backoff = Math.min(60000, backoff * 2); }
+      });
+      return;
+    }
     if (media.cam && media.cam.video.readyState >= 2) {
       const c = media.cam; c.g.drawImage(c.video, 0, 0, 64, 48);
       const px = c.g.getImageData(0, 0, 64, 48).data, gray = new Uint8Array(64 * 48);
