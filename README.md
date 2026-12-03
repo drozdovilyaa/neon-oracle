@@ -1,11 +1,12 @@
-# Neon Oracle: Nova (hologram girl version)
+# Neon Oracle: Nova (anime girl version)
 
-> **Branch `hologram-girl`.** An alternative to the eye version on `main`. The oracle is **Nova**, an anime-style hologram girl drawn entirely in code (SVG, no images). The scanner, predictions and scenes are the same as on `main`.
+> **Branch `hologram-girl`.** An alternative to the eye version on `main`. The oracle is **Nova**, a cel-shaded anime girl drawn entirely in code (SVG, no images), presented like a live video call (`● LIVE · NOVA`). The scanner, predictions and scenes are the same as on `main`.
 >
-> - **Idle**: she dreams on screen. She looks around, hums, winks, giggles, yawns, tilts her head curiously, leans in to peek at you, dozes off and jolts awake, and whispers with moving lips. Swipe to wake her; after 5 s without action she goes back to dreaming.
-> - **Eye contact**: tilt the phone (or move the mouse) and her head turns in layered 3D while her pupils counter-move, so she keeps looking at you.
-> - **Scan**: she looks down at your finger, frowning in focus, and her pupils dilate. Your print streams into her face, she closes her eyes for the trance, and she speaks the mantra lines.
-> - **Transformation**: for each prediction she changes colour, pupils, accessories and expression (gold with $ pupils and orbiting coins; heart pupils and blush; sunset visor and wind-blown hair; HUD monocle and wireframe crown; leaf pin; glasses and a forehead chip; lightning clips with star pupils and a wink; a constellation in her hair; warp streaks; headphones with live EQ while she sings; a halo and tiara for legendary). Then she reads the prophecy aloud, and her mouth moves with the words.
+> - **Feels like a call**: she breathes, makes small head movements, glances around with quick eye saccades, blinks (sometimes twice), and her hair swings after each head move. When she talks, her mouth shapes vowels with teeth and tongue, and she nods on words.
+> - **3D head**: the face outline, eyes, nose, hair and body sit at different depths. When she turns (on her own, or when you tilt the phone or move the mouse), her chin slides, the far eye narrows and the shading moves, so the turn reads as 3D. Her pupils counter-move, so she keeps eye contact.
+> - **Idle**: while dreaming she looks around, hums and sways, winks, giggles, yawns, tilts her head, leans in, glances away and back, waves "hello? can you hear me?", and dozes off then jolts awake. Swipe to wake her: she startles, then smiles and waves. After 5 s without action she goes back to dreaming.
+> - **Scan**: she looks down at your finger with small nods, frowning in focus, and her pupils dilate. Then she gasps as your print streams in, closes her eyes for the trance, and speaks the mantra.
+> - **Transformation**: for each prediction her hair and eye colours morph and she gets new pupils, accessories and an expression (gold with $ pupils and coins; pink with heart pupils and blush; sunset visor and wind-blown hair; blue with a HUD monocle and crown; green with a leaf pin; glasses and a forehead chip; lightning clips with star pupils and a wink; a constellation in her hair; warp streaks; headphones with live EQ while she sings; gold with a halo and tiara for legendary). Then she reads the prophecy aloud.
 
 
 A cyberpunk fortune-telling demo. The oracle asks for your fingerprint; hold your finger on the scanner, watch the scan, and get a prediction for the year ahead. Each prediction has its own animation.

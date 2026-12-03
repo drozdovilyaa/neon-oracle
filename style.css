@@ -144,69 +144,137 @@ main {
 [data-state="scanning"] .ring-mid { animation-duration: 1.2s; }
 [data-state="decrypting"] .ring-outer, [data-state="decrypting"] .ring-mid { animation-duration: .5s; }
 
-/* ---------- hologram girl ---------- */
+/* ---------- Nova (cel-shaded anime girl, "on a call") ---------- */
+/* registered so her colours morph smoothly when a prediction transforms her */
+@property --hairA { syntax: '<color>'; inherits: true; initial-value: #8a6bff; }
+@property --hairB { syntax: '<color>'; inherits: true; initial-value: #ff4fd8; }
+@property --hairDk { syntax: '<color>'; inherits: true; initial-value: #2a1a7a; }
+@property --iris { syntax: '<color>'; inherits: true; initial-value: #b21fd0; }
+@property --irisLt { syntax: '<color>'; inherits: true; initial-value: #ff6ff0; }
+@property --trim { syntax: '<color>'; inherits: true; initial-value: #00f0ff; }
+
 #holo {
+  --hairA: #8a6bff; --hairB: #ff4fd8; --hairDk: #2a1a7a; --iris: #b21fd0; --irisLt: #ff6ff0; --trim: #00f0ff;
   position: fixed; z-index: 2; left: 50%; top: 0;
-  height: min(62vh, 118vw); aspect-ratio: 300 / 360;
+  height: min(64vh, 122vw); aspect-ratio: 600 / 760;
   transform-origin: 50% 0;
-  transform: translate(-50%, 9vh) scale(1);
-  transition: transform 1.1s cubic-bezier(.4, 0, .2, 1);
+  transform: translate(-50%, 8vh) scale(1);
+  transition: transform 1.1s cubic-bezier(.4, 0, .2, 1), --hairA 1.2s, --hairB 1.2s, --hairDk 1.2s, --iris 1.2s, --irisLt 1.2s, --trim 1.2s;
   pointer-events: none;
   color: var(--accent);
-  animation: holoFlicker 9s infinite steps(1);
 }
-#holo[data-pos="awake"]  { transform: translate(-50%, 4vh) scale(.62); }
-#holo[data-pos="trance"] { transform: translate(-50%, 7vh) scale(.88); }
-#holo[data-pos="result"] { transform: translate(-50%, 2vh) scale(.58); }
+#holo[data-pos="awake"]  { transform: translate(-50%, 3vh) scale(.64); }
+#holo[data-pos="trance"] { transform: translate(-50%, 6vh) scale(.9); }
+#holo[data-pos="result"] { transform: translate(-50%, 1vh) scale(.58); }
 body:has(#app[data-state="result"]) #fx { opacity: .5; }
 #fx { transition: opacity .8s; }
-@keyframes holoFlicker { 0%, 100% { opacity: .95; } 61% { opacity: .6; } 61.5% { opacity: .95; } 62.5% { opacity: .75; } 63% { opacity: .95; } }
+
+/* per-prediction palettes */
+#holo[data-look="wealth"]     { --hairA: #ffd84a; --hairB: #ff9f1c; --hairDk: #9a5a00; --iris: #ffb300; --irisLt: #fff27a; --trim: #ffd84a; }
+#holo[data-look="love"]       { --hairA: #ff8fd0; --hairB: #ff2b6a; --hairDk: #9a1650; --iris: #ff2b6a; --irisLt: #ffb3d6; --trim: #ff4f8b; }
+#holo[data-look="travel"]     { --hairA: #ffa25a; --hairB: #ff2bd6; --hairDk: #8a2060; --iris: #ff6a3d; --irisLt: #ffd27a; --trim: #ff9a4d; }
+#holo[data-look="career"]     { --hairA: #5ab0ff; --hairB: #7a5cff; --hairDk: #1d2a8a; --iris: #2f7bff; --irisLt: #9fd2ff; --trim: #5ab0ff; }
+#holo[data-look="health"]     { --hairA: #5df0b0; --hairB: #00b3ff; --hairDk: #0c6a5a; --iris: #18c77a; --irisLt: #b8ffd8; --trim: #3df0a0; }
+#holo[data-look="knowledge"]  { --hairA: #6ad8ff; --hairB: #3b4bff; --hairDk: #14307a; --iris: #19a7ff; --irisLt: #c2ecff; --trim: #6ad8ff; }
+#holo[data-look="luck"]       { --hairA: #c2ff4a; --hairB: #00f0ff; --hairDk: #2f7a20; --iris: #6fe02a; --irisLt: #eaff9a; --trim: #c2ff4a; }
+#holo[data-look="network"]    { --hairA: #4af2ff; --hairB: #b06bff; --hairDk: #1d3a8a; --iris: #00b8e0; --irisLt: #b8f8ff; --trim: #4af2ff; }
+#holo[data-look="change"]     { --hairA: #f2ecff; --hairB: #9b6bff; --hairDk: #4a2aa0; --iris: #c94bff; --irisLt: #f2c2ff; --trim: #ffffff; }
+#holo[data-look="creativity"] { --hairA: #ff6be0; --hairB: #ffb84f; --hairDk: #8a1a7a; --iris: #ff4fd8; --irisLt: #ffd27a; --trim: #ff4fd8; }
+#holo[data-look="legendary"]  { --hairA: #fff3b0; --hairB: #ffb800; --hairDk: #9a6a00; --iris: #ffc400; --irisLt: #fffbe0; --trim: #ffe066; }
+
 #holo .holo-svg { width: 100%; height: 100%; overflow: visible; transition: transform .6s ease; }
-#holo.peek .holo-svg { transform: scale(1.08) translateY(2%); }
-#holo.glitch .holo-svg { animation: holoGlitch .42s steps(1); }
-@keyframes holoGlitch {
-  0% { transform: translateX(-6px) skewX(8deg); opacity: .5; }
-  25% { transform: translateX(5px) skewX(-4deg); opacity: 1; }
-  50% { transform: translateX(-2px) scaleY(1.03); opacity: .7; }
-  75% { transform: translateX(3px); opacity: 1; }
+#holo.peek .holo-svg { transform: scale(1.07) translateY(2.5%); }
+/* "video call lag" on transitions */
+#holo.glitch .holo-svg { animation: callLag .42s steps(1); }
+@keyframes callLag {
+  0% { transform: translateX(-5px); filter: saturate(1.6) hue-rotate(20deg); opacity: .8; }
+  30% { transform: translateX(4px) scaleY(1.02); filter: none; opacity: 1; }
+  60% { transform: translateX(-2px); opacity: .9; }
   100% { transform: none; }
 }
-.holo-band {
-  position: absolute; left: 18%; right: 18%; top: 0; height: 14%;
-  background: linear-gradient(transparent, color-mix(in srgb, var(--accent) 20%, transparent), transparent);
-  animation: holoBand 4s linear infinite; pointer-events: none;
+.lag-band { display: none; }
+#holo.glitch .lag-band {
+  display: block; position: absolute; left: 10%; right: 10%; top: 40%; height: 7%;
+  background: linear-gradient(90deg, transparent, rgba(0, 240, 255, .25), rgba(255, 43, 214, .25), transparent);
 }
-@keyframes holoBand { from { transform: translateY(-100%); } to { transform: translateY(700%); } }
 
-#holo .ln { stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-#holo .ln:not([fill]) { fill: none; }
-#holo .glowLine { stroke-width: 6; stroke-opacity: .2; }
-#holo .faint { stroke-width: 1.1; stroke-opacity: .55; }
-#holo .lash { fill: none; stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; }
-#holo .lash.thin { stroke-width: 2; }
-#holo .brow { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
-#holo .sclera { fill: rgba(255, 255, 255, calc(.12 + var(--glow, 0) * .45)); }
-#holo .irisRing { stroke-dasharray: 1 3; stroke-opacity: .7; fill: none; }
+/* call badge */
+.call-tag {
+  position: absolute; left: 6%; bottom: 7%;
+  font: 600 clamp(10px, 2.2vh, 15px) "Share Tech Mono", monospace; letter-spacing: .2em; color: #e8fbff;
+  padding: .3em .8em .3em .6em; border-radius: 99px; background: rgba(5, 1, 13, .55); border: 1px solid rgba(0, 240, 255, .35);
+  white-space: nowrap; transition: opacity .6s;
+}
+.call-tag i { display: inline-block; width: .6em; height: .6em; border-radius: 50%; background: #ff2b55; margin-right: .5em; vertical-align: .05em; animation: led 1.4s ease-in-out infinite; }
+#holo:not([data-pos="dream"]) .call-tag { opacity: 0; }
+@keyframes led { 50% { opacity: .25; } }
+
+/* colours via vars */
+#holo .st-hairA { stop-color: var(--hairA); }
+#holo .st-hairB { stop-color: var(--hairB); }
+#holo .st-hairDk { stop-color: var(--hairDk); }
+#holo .st-iris { stop-color: var(--iris); }
+#holo .st-irisLt { stop-color: var(--irisLt); }
+#holo .st-irisDk { stop-color: #1a0326; }
+#holo .st-rim { stop-color: var(--trim); }
+
+/* cel shading */
+#holo .skinBase { fill: #fff1ec; stroke: #5a2a4a; stroke-width: 2; }
+#holo .skinMid { fill: #ffe2da; }
+#holo .skinShade { fill: #e9a9b4; }
+#holo .outline { fill: none; stroke: #5a2a4a; stroke-width: 2.4; opacity: .85; }
+#holo .hairDk { fill: var(--hairDk); }
+#holo .hairLine { fill: none; stroke: var(--hairDk); stroke-width: 2.4; }
+#holo .strand { fill: none; stroke: #fff; stroke-width: 2; opacity: .25; }
+#holo .strand.dk { stroke: var(--hairDk); stroke-width: 2.2; opacity: .5; }
+#holo .shine { fill: #fff; opacity: .7; }
+#holo .clip { fill: var(--trim); }
+#holo .outfit { fill: #17234a; }
+#holo .outfitLt { fill: #22356a; }
+#holo .trim { fill: none; stroke: var(--trim); stroke-width: 3; }
+#holo .trim2 { stroke: #ff4fb8; stroke-width: 3; stroke-linecap: round; }
+#holo .collar { fill: #0d1d3c; stroke: var(--trim); stroke-width: 2; }
+#holo .gem { fill: #ff4fb8; }
+#holo .earpiece { fill: #0d1d3c; stroke: var(--trim); stroke-width: 3; }
+#holo .led { fill: var(--trim); opacity: .85; animation: led 2.4s ease-in-out infinite; }
+#holo .mic { fill: none; stroke: var(--trim); stroke-width: 3; stroke-linecap: round; }
+#holo .sclera { fill: #fbfeff; }
+#holo .lashes { fill: #1a0a2e; }
+#holo .lowerLid { fill: none; stroke: #5a2a4a; stroke-width: 2.2; stroke-linecap: round; }
+#holo .lidShadow { fill: #1a0326; opacity: .45; }
+#holo .irisRim { fill: none; stroke: #1a0326; stroke-width: 2.5; opacity: .7; }
+#holo .irisGlow { fill: none; stroke: #fff; stroke-width: 5; opacity: .35; }
 #holo .hl { fill: #fff; }
-#holo .mouth { fill: rgba(5, 1, 13, .8); stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-#holo #blush { opacity: 0; }
-#holo #blush ellipse { fill: #ff4f8b; opacity: .4; }
-#holo .blushLines { stroke: #ff4f8b; stroke-width: 1.2; }
-#holo .fillA { fill: currentColor; fill-opacity: .22; }
-#holo .acc2 { stroke: var(--accent2); color: var(--accent2); }
+#holo .hl2 { transform-box: fill-box; transform-origin: center; animation: twinkle 3.1s ease-in-out infinite; }
+@keyframes twinkle { 0%, 80%, 100% { transform: scale(1); } 88% { transform: scale(1.6); } }
+#holo .happyArc { fill: none; stroke: #1a0a2e; stroke-width: 6; stroke-linecap: round; opacity: 0; }
+#holo .brow { fill: none; stroke: #2a1030; stroke-width: 3.6; stroke-linecap: round; opacity: .8; }
+#holo .noseLine { fill: none; stroke: #d48a98; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#holo .mouth { fill: #a51e5a; }
+#holo .lipLine { fill: none; stroke: #5a2a4a; stroke-width: 2.2; stroke-linecap: round; }
+#holo #blush ellipse { fill: #ff7aa8; opacity: .45; }
+#holo .blushLines { stroke: #ff6b9a; stroke-width: 2; opacity: .7; }
+
+/* accessories (drawn on the old grid, scaled ×1.79) */
+#holo .ln { stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+#holo .ln:not([fill]) { fill: none; }
+#holo .faint { stroke-width: 1.1; stroke-opacity: .6; }
+#holo .fillA { fill: currentColor; fill-opacity: .25; }
+#holo .fillA.solid { fill-opacity: .9; stroke: #fff; }
+#holo .glass { fill: rgba(200, 240, 255, .18); stroke-width: 2.4; }
+#holo .band { stroke-width: 4; }
+#holo .acc2 { stroke: var(--trim); color: var(--trim); }
 #holo .node { fill: #fff; }
-#holo .beam { opacity: .85; }
-#holo .blinkLed { animation: led 1.4s steps(2) infinite; }
-@keyframes led { 50% { opacity: .2; } }
+#holo .tiny { fill: var(--trim); font: 700 8px "Share Tech Mono", monospace; }
 
 /* pupils: normal / heart / star / dollar */
 #holo .pv { display: none; }
 #holo[data-pupil="normal"] .pv-normal, #holo[data-pupil="heart"] .pv-heart,
 #holo[data-pupil="star"] .pv-star, #holo[data-pupil="dollar"] .pv-dollar { display: inline; }
-#holo .pv-normal { fill: #05010d; }
-#holo .pv-heart { fill: #fff; stroke: #ff2b6a; stroke-width: 1.5; }
+#holo .pv-normal { fill: #12021c; }
+#holo .pv-heart { fill: #fff; stroke: #ff2b6a; stroke-width: 2.5; }
 #holo .pv-star { fill: #fff; }
-#holo .pv-dollar { fill: #05010d; font: 700 19px "Share Tech Mono", monospace; }
+#holo .pv-dollar { fill: #fff; font: 700 34px "Share Tech Mono", monospace; }
 
 /* accessories per prediction */
 #holo .acc, #holo .hum { opacity: 0; transition: opacity .9s ease; }
@@ -215,21 +283,21 @@ body:has(#app[data-state="result"]) #fx { opacity: .5; }
 #holo[data-look="career"] .acc-career, #holo[data-look="health"] .acc-health, #holo[data-look="knowledge"] .acc-knowledge,
 #holo[data-look="luck"] .acc-luck, #holo[data-look="network"] .acc-network, #holo[data-look="change"] .acc-change,
 #holo[data-look="creativity"] .acc-creativity, #holo[data-look="legendary"] .acc-legendary { opacity: 1; }
-#holo .coinTxt { fill: var(--accent2); font: 700 11px "Share Tech Mono", monospace; text-anchor: middle; }
+#holo .coinTxt { fill: var(--trim); font: 700 11px "Share Tech Mono", monospace; text-anchor: middle; }
 #holo .coin { transform-box: fill-box; transform-origin: center; animation: coin 1.8s ease-in-out infinite; }
 @keyframes coin { 50% { transform: scaleX(.25); } }
-#holo .floaty { fill: var(--accent2); transform-box: fill-box; animation: floaty 3.2s ease-in-out infinite; }
+#holo .floaty { fill: var(--trim); transform-box: fill-box; animation: floaty 3.2s ease-in-out infinite; }
 #holo .floaty.f2 { animation-delay: -.8s; } #holo .floaty.f3 { animation-delay: -1.6s; } #holo .floaty.f4 { animation-delay: -2.4s; }
 #holo .note { font: 700 22px sans-serif; }
 #holo .sparkle { fill: #fff6c2; }
 @keyframes floaty { 0% { transform: translateY(10px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-28px); opacity: 0; } }
-#holo .zap { fill: none; stroke: var(--accent2); stroke-width: 2.2; stroke-linejoin: round; animation: zap .5s steps(2) infinite; }
+#holo .zap { fill: none; stroke: var(--trim); stroke-width: 2.2; stroke-linejoin: round; animation: zap .5s steps(2) infinite; }
 #holo .zap.z2 { animation-delay: -.2s; } #holo .zap.z3 { animation-delay: -.35s; }
 @keyframes zap { 50% { opacity: .1; } }
 #holo .streak { stroke: #fff; stroke-width: 1.6; stroke-dasharray: 26 220; animation: streak .9s linear infinite; }
 #holo .streak.s2 { animation-delay: -.3s; } #holo .streak.s3 { animation-delay: -.5s; } #holo .streak.s4 { animation-delay: -.7s; }
 @keyframes streak { from { stroke-dashoffset: 240; } to { stroke-dashoffset: 0; } }
-#holo .eq { fill: var(--accent2); transform-box: fill-box; transform-origin: bottom; animation: eq .45s ease-in-out infinite alternate; }
+#holo .eq { fill: #fff; transform-box: fill-box; transform-origin: bottom; animation: eq .45s ease-in-out infinite alternate; }
 @keyframes eq { from { transform: scaleY(.2); } to { transform: scaleY(1); } }
 #holo .halo { stroke-width: 3; }
 
