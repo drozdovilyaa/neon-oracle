@@ -198,6 +198,16 @@ body:has(#app[data-state="result"]) #fx { opacity: .5; }
   background: linear-gradient(90deg, transparent, rgba(0, 240, 255, .25), rgba(255, 43, 214, .25), transparent);
 }
 
+/* 3D Nova (nova3d.js) takes over from the SVG once the model has loaded */
+#holo canvas.nova3d {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .9s;
+  -webkit-mask-image: linear-gradient(#000 74%, transparent 98%); mask-image: linear-gradient(#000 74%, transparent 98%);
+}
+#holo.is3d canvas.nova3d { opacity: 1; }
+#holo .holo-svg { transition: transform .6s ease, opacity .9s; }
+#holo.is3d .holo-svg { opacity: 0; }
+#holo.glitch canvas.nova3d { animation: callLag .42s steps(1); }
+
 /* call badge */
 .call-tag {
   position: absolute; left: 6%; bottom: 7%;

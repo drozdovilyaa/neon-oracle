@@ -490,6 +490,9 @@
       if (m === 'dream') nextWhisper = 2500;
     },
     get mode() { return mode; },
+    get look() { return look; },
+    get whisperHook() { return onWhisper; },
+    get root() { return root; },
     // woken up: eyes pop open, then a little wave hello
     startle() {
       cur.pup = 0.45; cur.openL = cur.openR = 1.2;

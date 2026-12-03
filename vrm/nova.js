@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './vendor/three-vrm.module.min.js';
-import { styleNova } from './style.js?v=1796279149';
+import { styleNova } from './style.js?v=2';
 
 const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -44,7 +44,7 @@ function frame() {
 /* ---------------- load ---------------- */
 const loader = new GLTFLoader();
 loader.register((parser) => new VRMLoaderPlugin(parser));
-loader.load('nova.vrm?v=1', (gltf) => {
+loader.load('nova.vrm?v=2', (gltf) => {
   vrm = gltf.userData.vrm;
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
   VRMUtils.combineSkeletons(gltf.scene);

@@ -1,6 +1,11 @@
 # Neon Oracle: Nova (anime girl version)
 
-> **Branch `hologram-girl`.** An alternative to the eye version on `main`. The oracle is **Nova**, a cel-shaded anime girl drawn entirely in code (SVG, no images), presented like a live video call (`● LIVE · NOVA`). The scanner, predictions and scenes are the same as on `main`.
+> **Branch `hologram-girl`.** An alternative to the eye version on `main`. The oracle is **Nova**, a cel-shaded anime girl presented like a live video call (`● LIVE · NOVA`). The scanner, predictions and scenes are the same as on `main`.
+>
+> - **3D Nova** (`nova3d.js`): a real 3D anime avatar (VRM model, three.js + three-vrm, see `vrm/CREDITS.md`) restyled at runtime (black bob, light-blue eyes, cyber earpieces, choker). It loads in the background while the 2D Nova below is on screen, then takes over the same `HoloGirl` API: idle behaviours and whispers, wake-up, looking down at your finger, trance with closed eyes, per-prediction moods with hair/eye glow colours, lip-sync to the voice clips, and eye contact while you tilt the phone. It renders at ~30 fps to keep phones cool. If WebGL or the model fails she stays 2D; add `?2d` to force the 2D version.
+> - **Voice**: every line is a pre-generated neural-voice clip (`voice/`, Kokoro-82M af_heart, lifted to a lighter anime tone).
+>
+> The 2D fallback is drawn entirely in code (SVG, no images):
 >
 > - **Feels like a call**: she breathes, makes small head movements, glances around with quick eye saccades, blinks (sometimes twice), and her hair swings after each head move. When she talks, her mouth shapes vowels with teeth and tongue, and she nods on words.
 > - **3D head**: the face outline, eyes, nose, hair and body sit at different depths. When she turns (on her own, or when you tilt the phone or move the mouse), her chin slides, the far eye narrows and the shading moves, so the turn reads as 3D. Her pupils counter-move, so she keeps eye contact.
@@ -49,6 +54,7 @@ Plain HTML, CSS and Canvas 2D, with no build step and no dependencies apart from
 - `index.html`: markup
 - `style.css`: neon styling, glitch text, scanner pad, card
 - `app.js`: state machine, touch reading, fingerprint, overlay effects, and the 12 canvas scenes
+- `nova3d.js`: the 3D Nova (loads `vrm/nova.vrm`, styled by `vrm/style.js`); `vrm/` is also a standalone 3D test page
 - `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip), falling back to the browser voice for any text without a clip
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
