@@ -1,0 +1,224 @@
+// Nova's senses: turn the phone's sensors into simple events for mind.js
+// ({ type: 'shake:hard' }, { type: 'pose:flat' }, { type: 'returned', ms }, …).
+// The detectors are pure (tests/unit/senses.test.mjs); startSenses() wires them to the browser.
+// Taps on her are classified by app.js (it knows where she is) through createTaps().
+
+/* ---------------- pure detectors ---------------- */
+
+// acceleration without gravity (m/s²) → 'light' | 'hard', once per gesture; a hard peak right after a light one upgrades
+export function createShake({ light = 12, hard = 25, gap = 600 } = {}) {
+  let until = -Infinity, sent = 0; // sent: 0 none, 1 light, 2 hard
+  return {
+    feed(ax, ay, az, t) {
+      const m = Math.hypot(ax || 0, ay || 0, az || 0), lvl = m >= hard ? 2 : m >= light ? 1 : 0;
+      if (!lvl) return null;
+      if (t < until) { if (lvl > sent) { sent = lvl; return 'hard'; } return null; }
+      until = t + gap; sent = lvl;
+      return lvl === 2 ? 'hard' : 'light';
+    },
+  };
+}
+
+// deviceorientation beta (front-back, -180..180) and gamma (left-right, -90..90) → how the phone lies
+export function poseOf(beta, gamma) {
+  const b = Math.abs(beta), g = Math.abs(gamma);
+  if (b < 20 && g < 20) return 'flat';
+  if (b > 160 && g < 25) return 'faceDown';
+  if (beta < -60 && beta > -120) return 'upsideDown';
+  return 'upright';
+}
+
+// a pose counts once it has been held; leaving a held flat / face-down pose is "picked up"
+export function createPose({ hold = { flat: 6000, faceDown: 5000, upsideDown: 1500 } } = {}) {
+  let pose = null, since = 0, held = null;
+  return {
+    get pose() { return pose; },
+    feed(beta, gamma, t) {
+      const p = poseOf(beta, gamma), out = [];
+      if (p !== pose) {
+        if (held && held !== 'upsideDown' && p === 'upright') out.push('pickedUp');
+        pose = p; since = t; held = null;
+      }
+      if (!held && hold[p] && t - since >= hold[p]) { held = p; out.push('pose:' + p); }
+      return out;
+    },
+  };
+}
+
+// pointer gestures on her: taps by region, a gentle pat on her hair, tap spam, a long press
+export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, spamMs = 2000, longMs = 700, slop = 12 } = {}) {
+  const downs = new Map();
+  let taps = [], pats = [];
+  return {
+    down(id, x, y, t, region) { downs.set(id, { x, y, t, region, moved: false }); return []; },
+    move(id, x, y) { const d = downs.get(id); if (d && Math.hypot(x - d.x, y - d.y) > slop) d.moved = true; },
+    up(id, t) {
+      const d = downs.get(id); downs.delete(id);
+      if (!d || d.moved) return [];
+      const dur = t - d.t;
+      if (dur >= longMs) return [{ type: 'longPress', region: d.region }];
+      taps = taps.filter((x) => t - x < spamMs); taps.push(t);
+      if (taps.length >= spamN) { taps = []; pats = []; return [{ type: 'spam' }]; }
+      if (d.region === 'hair' && dur < patTap) {
+        pats = pats.filter((x) => t - x < patMs); pats.push(t);
+        if (pats.length >= patN) { pats = []; return [{ type: 'pat', region: 'hair' }]; }
+      }
+      return [{ type: 'tap:' + d.region, region: d.region }];
+    },
+  };
+}
+
+// microphone loudness (RMS 0..1 per frame) → 'loud' | 'speaking'; her own voice is ignored
+export function createVoiceMeter({ loud = 0.3, voice = 0.04, need = 3000, window = 5000, cooldown = 4000 } = {}) {
+  let voiced = [], prevT = null;
+  const last = { loud: -Infinity, speaking: -Infinity };
+  const fire = (k, t) => { if (t - last[k] < cooldown) return null; last[k] = t; return k; };
+  return {
+    feed(rms, t, herVoiceOn) {
+      const dt = prevT === null ? 100 : Math.min(200, t - prevT); prevT = t;
+      if (herVoiceOn) { voiced = []; return null; }
+      if (rms >= loud) return fire('loud', t);
+      voiced = voiced.filter((f) => t - f.t < window);
+      if (rms >= voice) voiced.push({ t, dt });
+      if (voiced.reduce((s, f) => s + f.dt, 0) >= need) { voiced = []; return fire('speaking', t); }
+      return null;
+    },
+  };
+}
+
+// camera frame stats → 'dark' (lens covered) | 'wave' (motion swinging left-right)
+export function createCamDetector({ dark = 0.06, darkMs = 4000, waveMs = 1500, energy: minE = 0.02, cooldown = 4000 } = {}) {
+  let darkSince = null, darkSent = false, side = null, crossings = [];
+  const last = { dark: -Infinity, wave: -Infinity };
+  const fire = (k, t) => { if (t - last[k] < cooldown) return null; last[k] = t; return k; };
+  return {
+    feed(lum, cx, energy, t) {
+      if (lum < dark) {
+        if (darkSince === null) darkSince = t;
+        if (!darkSent && t - darkSince >= darkMs) { darkSent = true; return fire('dark', t); }
+        return null;
+      }
+      darkSince = null; darkSent = false;
+      if (cx === null || energy <= minE) return null;
+      const s = cx < 0.5 ? 'L' : 'R';
+      if (side && s !== side) crossings.push(t);
+      side = s;
+      crossings = crossings.filter((x) => t - x <= waveMs);
+      if (crossings.length >= 3) { crossings = []; return fire('wave', t); }
+      return null;
+    },
+  };
+}
+
+// grayscale frames (0..255) → mean luminance, share of changed pixels, horizontal centre of the change
+export function frameStats(prev, gray, w, h) {
+  let sum = 0, n = 0, sx = 0;
+  for (let i = 0; i < gray.length; i++) {
+    sum += gray[i];
+    if (prev && Math.abs(gray[i] - prev[i]) > 25) { n++; sx += i % w; }
+  }
+  return { lum: sum / gray.length / 255, energy: n / (w * h), cx: n ? (sx / n + 0.5) / w : null };
+}
+
+/* ---------------- browser wiring ---------------- */
+
+export function startSenses({ emit, getMode, now = () => performance.now(), audioContext = () => null }) {
+  const values = { acc: 0, beta: null, gamma: null, pose: null, lum: null, energy: 0, cx: null, rms: 0, motion: false, mic: false, cam: false };
+  const shake = createShake(), pose = createPose(), voice = createVoiceMeter(), cam = createCamDetector();
+  const live = () => { const m = getMode(); return m === 'dream' || m === 'idle'; };
+  let herVoice = false;
+
+  // leaving the app
+  let hiddenAt = null;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = now(); emit({ type: 'left' }); return; }
+    if (hiddenAt === null) return;
+    const ms = now() - hiddenAt; hiddenAt = null;
+    if (ms >= 10000) emit({ type: 'returned', ms });
+  });
+
+  // motion + how the phone lies
+  const grav = { x: 0, y: 0, z: 0 };
+  function onMotion(e) {
+    let a = e.acceleration;
+    if (!a || a.x == null) { // no gravity-free reading: subtract a low-passed gravity estimate
+      const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
+      grav.x = 0.8 * grav.x + 0.2 * g.x; grav.y = 0.8 * grav.y + 0.2 * g.y; grav.z = 0.8 * grav.z + 0.2 * g.z;
+      a = { x: g.x - grav.x, y: g.y - grav.y, z: g.z - grav.z };
+    }
+    values.acc = Math.hypot(a.x, a.y, a.z);
+    const s = shake.feed(a.x, a.y, a.z, now());
+    if (s) emit({ type: 'shake:' + s });
+  }
+  function onOrientation(e) {
+    if (e.beta == null || e.gamma == null) return;
+    values.beta = e.beta; values.gamma = e.gamma;
+    for (const type of pose.feed(e.beta, e.gamma, now())) emit({ type });
+    values.pose = pose.pose;
+  }
+  let motionOn = false;
+  async function enableMotion() {
+    try {
+      if (typeof DeviceMotionEvent === 'undefined') return false;
+      if (typeof DeviceMotionEvent.requestPermission === 'function' && (await DeviceMotionEvent.requestPermission()) !== 'granted') return false;
+      if (!motionOn) { motionOn = true; window.addEventListener('devicemotion', onMotion); window.addEventListener('deviceorientation', onOrientation); }
+      values.motion = true;
+      return true;
+    } catch (e) { return false; }
+  }
+  // listen anyway: Android and desktop emulators deliver events without asking
+  window.addEventListener('devicemotion', (e) => { if (!motionOn) onMotion(e); });
+  window.addEventListener('deviceorientation', (e) => { if (!motionOn) onOrientation(e); });
+
+  // camera + microphone: sampled ten times a second, only while she is idle on the home screen
+  let media = null;
+  async function enableMedia() {
+    if (media) return { mic: values.mic, cam: values.cam };
+    media = {};
+    const get = (c) => navigator.mediaDevices.getUserMedia(c).catch(() => null);
+    if (!navigator.mediaDevices) return { mic: false, cam: false };
+    const camStream = await get({ video: { facingMode: 'user', width: 160, height: 120 }, audio: false });
+    const micStream = await get({ audio: { echoCancellation: true, noiseSuppression: false }, video: false });
+    if (camStream) {
+      const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: camStream });
+      video.setAttribute('playsinline', '');
+      video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;';
+      document.body.appendChild(video); video.play().catch(() => {});
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
+      media.cam = { stream: camStream, video, g: cv.getContext('2d', { willReadFrequently: true }), prev: null };
+      values.cam = true;
+    }
+    if (micStream) {
+      const ctx = audioContext();
+      if (ctx) {
+        const an = ctx.createAnalyser(); an.fftSize = 512;
+        ctx.createMediaStreamSource(micStream).connect(an); // never connected to the speakers
+        media.mic = { stream: micStream, an, buf: new Float32Array(an.fftSize) };
+        values.mic = true;
+      }
+    }
+    setInterval(sampleMedia, 100);
+    return { mic: values.mic, cam: values.cam };
+  }
+  function sampleMedia() {
+    const on = live(), t = now();
+    for (const m of [media.cam, media.mic]) if (m) m.stream.getTracks().forEach((tr) => { tr.enabled = on; });
+    if (!on) { if (media.cam) media.cam.prev = null; return; }
+    if (media.cam && media.cam.video.readyState >= 2) {
+      const c = media.cam; c.g.drawImage(c.video, 0, 0, 64, 48);
+      const px = c.g.getImageData(0, 0, 64, 48).data, gray = new Uint8Array(64 * 48);
+      for (let i = 0; i < gray.length; i++) gray[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0;
+      const st = frameStats(c.prev, gray, 64, 48); c.prev = gray;
+      Object.assign(values, { lum: st.lum, energy: st.energy, cx: st.cx });
+      const ev = cam.feed(st.lum, st.cx, st.energy, t); if (ev) emit({ type: ev });
+    }
+    if (media.mic) {
+      const m = media.mic; m.an.getFloatTimeDomainData(m.buf);
+      let s = 0; for (const v of m.buf) s += v * v;
+      values.rms = Math.sqrt(s / m.buf.length);
+      const ev = voice.feed(values.rms, t, herVoice); if (ev) emit({ type: ev });
+    }
+  }
+
+  return { enableMotion, enableMedia, setHerVoice(on) { herVoice = on; }, values };
+}
