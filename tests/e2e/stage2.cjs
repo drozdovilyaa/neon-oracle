@@ -38,7 +38,7 @@ const { open, checker } = require('./harness.cjs');
 
   // 2. a pat on her hair → Kai
   const hair = await find('hair');
-  for (let i = 0; i < 4; i++) { await touch('touchStart', hair.x, hair.y); await touch('touchEnd'); await page.waitForTimeout(180); }
+  for (let i = 0; i < 4; i++) { await Promise.all([touch('touchStart', hair.x, hair.y), touch('touchEnd')]); await page.waitForTimeout(180); }
   await page.waitForTimeout(300);
   c.ok((await found()).includes('kai'), 'pat → kai: ' + JSON.stringify(await found()) + ' last ' + await page.evaluate(() => __mind.state.lastEvent + ' ' + __mind.state.mode + ' ' + __mind.state.focus));
 

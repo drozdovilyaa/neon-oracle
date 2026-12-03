@@ -13,7 +13,8 @@ const { open, checker } = require('./harness.cjs');
   await page.waitForTimeout(1500);
   c.ok(await page.evaluate(() => !!window.__mind), '__mind exposed');
   const find = (want) => page.evaluate((want) => { const f = N.faceCenter(); for (let dy = 0; dy < 260; dy += 3) for (const dx of [0, -20, 20, -40, 40]) { const k = N.regionAt(f.x + dx, f.y - dy); if (k === want) return { x: f.x + dx, y: f.y - dy }; } return null; }, want);
-  const tapAt = async (p) => { await touch('touchStart', p.x, p.y); await touch('touchEnd'); }; // CDP itself adds ~150 ms: a real quick tap
+  // start and end sent together (CDP keeps their order): a quick tap even when the machine is busy
+  const tapAt = (p) => Promise.all([touch('touchStart', p.x, p.y), touch('touchEnd')]);
 
   // 1. dreaming: patting her hair is an interaction, not a wake-up
   const hair = await find('hair');

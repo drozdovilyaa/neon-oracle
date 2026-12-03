@@ -6,7 +6,8 @@
 > - **Emotions** (`nova/face.js`): a face rig mixes the model's brow, eye and mouth shapes into 16 expressions (smile, joy ^^, giggle, excited, surprised, shock, pout, smug, shy, love, thinking, sleepy, yawn, humming, fang grin, glassy hypnotic stare), each with body language (nods, bounces, shy looks down, sulky looks away) and anime signs drawn in code: ! ? ♥ ✦ ♪ anger mark, z, plus cheek blush.
 > - **Feels like a call**: she breathes, makes small head movements, blinks (sometimes twice) and keeps eye contact while you tilt the phone; her hair swings with physics.
 > - **A mind of her own** (`mind.js`): she is quiet by default. Now and then she glances around or tilts her head; rarely she says something, and after a long quiet spell she may tell a short story about a future she saw. Her mood (affection, annoyance) shapes her resting face and fades back over a few minutes. Swipe to wake her: she startles, then smiles. After 5 s without action she goes back to dreaming.
-> - **She reacts to you** (`senses.js`, words in `story.js`): tap her hair, forehead chip, cheek, nose, eyes, mouth or earpiece; pat her head; hold a finger on her; spam taps (she sulks and ignores you for a while); shake the phone (dizzy, then angry); turn it upside down, lay it flat (she looks up at you), put it face down, pick it up again; leave the app and come back. Repeating something escalates her reaction. The microphone and camera reactions (talking to her, covering the lens, waving) are built and can be switched on from the debug panel; she asks for them herself in the next stage.
+> - **She reacts to you** (`senses.js`, words in `story.js`): tap her hair, forehead chip, cheek, nose, eyes, mouth or earpiece; pat her head; hold a finger on her; spam taps (she sulks and ignores you for a while); shake the phone (dizzy, then angry); turn it upside down, lay it flat (she looks up at you), put it face down, pick it up again; leave the app and come back. Repeating something escalates her reaction. With the camera and microphone she also hears you talk, notices a covered lens and waves back.
+> - **Her memories** (`mind.js`, words in `story.js`, background in `layers.js`): ten interactions each bring back one of her memories, and each memory adds a faint layer to the home background (a window, a star doodle, a skyline in a blackout, …) and warms her hair a little. The first comes when you simply stay still with her for a while after waking her; then she asks to see and hear you (a `LET HER SEE · HEAR` button). Some memories need others first, and she drops hints about what to try. Without a motion sensor or camera, touch works instead: rub her fast to shake her up, hold a finger over her eyes, stroke her face slowly side to side. What you found is kept in this browser (`localStorage`); `?reset=1` starts over.
 > - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, then leans in for the trance: "look into my eyes", wide-open unblinking stare, irises glowing with the spiral.
 > - **Prediction**: her hair and eyes glow in the prediction's colour and she takes its mood (a wink for luck, a pulsing smile for health, humming for creativity…), then reads the prophecy aloud.
 > - **Voice**: every line is a pre-generated neural-voice clip (`voice/`); her mouth follows a lip-sync track made from each clip (a/i/u/e/o mouth shapes, 30 per second).
@@ -57,14 +58,16 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `mind.js`: Nova's director — when she speaks, feels and acts (pacing, escalation, mood); pure logic, unit-tested
 - `senses.js`: motion, phone pose, leaving the app, taps on her, microphone and camera → events for the mind
 - `story.js`: everything she says and how she reacts, as data
+- `progress.js`: what a visitor has found, kept across visits, and the order memories unlock in
+- `layers.js`: the ten background layers her memories paint over the glyph rain
 - `debug.js`: the `?debug=1` panel
 - `tools/voice/`: renders voice clips for new lines (see its README)
 - `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks)
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 
-Tests: `npm test` (unit tests: mind, senses, story, voice coverage) and the browser tests in `tests/e2e/`
-(`node tests/e2e/stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`; Playwright + Chromium).
+Tests: `npm test` (unit tests: mind, memories, progress, layers, senses, story, voice coverage) and the browser tests in
+`tests/e2e/` (`node tests/e2e/stage2.cjs`, `stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`; Playwright + Chromium).
 
 ### URL switches
 
@@ -73,7 +76,8 @@ Tests: `npm test` (unit tests: mind, senses, story, voice coverage) and the brow
 | `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock` |
 | `?legendary=1` | force the next reading to be legendary |
 | `?idle=<seconds>` | how long without action before Nova goes back to dreaming (default 5) |
-| `?debug=1` | panel with her mind state and live sensor values, buttons to fire any reaction, and switches for motion and mic + camera |
+| `?debug=1` | panel with her mind state and live sensor values, buttons to fire any reaction or unlock any memory, a progress reset, and switches for motion and mic + camera |
+| `?reset=1` | forget the memories this browser has found and start over |
 
 ### Device notes
 

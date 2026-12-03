@@ -2,12 +2,12 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796310705';
-import { createMind } from './mind.js?v=1796310705';
-import * as story from './story.js?v=1796310705';
-import { startSenses, createTaps } from './senses.js?v=1796310705';
-import { createProgress } from './progress.js?v=1796310705';
-import { createLayers } from './layers.js?v=1796310705';
+import { Nova } from './nova.js?v=1796313929';
+import { createMind } from './mind.js?v=1796313929';
+import * as story from './story.js?v=1796313929';
+import { startSenses, createTaps } from './senses.js?v=1796313929';
+import { createProgress } from './progress.js?v=1796313929';
+import { createLayers } from './layers.js?v=1796313929';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -1029,7 +1029,7 @@ import { createLayers } from './layers.js?v=1796310705';
   };
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796310705').then((m) => m.startDebug({ mind, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796313929').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
