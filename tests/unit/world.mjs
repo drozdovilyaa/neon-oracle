@@ -2,7 +2,7 @@
 import { createMind } from '../../mind.js';
 import * as story from '../../story.js';
 
-export function world({ lineMs = 1500, hour = 14, progress, avail } = {}) {
+export function world({ lineMs = 1500, hour = 14, progress, avail, canAsk } = {}) {
   let t = 0, seed = 7;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const log = [], pending = [];
@@ -16,7 +16,7 @@ export function world({ lineMs = 1500, hour = 14, progress, avail } = {}) {
     chime() { log.push({ k: 'chime', t }); },
     ask() { log.push({ k: 'ask', t }); },
   };
-  const mind = createMind({ actor, story, now: () => t, rand, hour: () => hour, progress, avail });
+  const mind = createMind({ actor, story, now: () => t, rand, hour: () => hour, progress, avail, canAsk });
   const run = (ms, step = 100) => {
     for (let e = 0; e < ms; e += step) {
       t += step;

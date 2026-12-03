@@ -171,3 +171,10 @@ test('a memory line cut by the display (scan started) is said again', () => {
   const said = w.says().map((x) => x.text);
   assert.equal(said.filter((t) => t === mem('kai').lines[0].text).length, 2, 'cut line said again: ' + said.join(' | '));
 });
+
+test('no permission ask when the browser has no camera/mic API', () => {
+  const p = prog(), w = world({ progress: p, avail: () => ({ motion: false, cam: false, mic: false }), canAsk: () => false });
+  w.mind.setMode('idle'); w.mind.event({ type: 'greeted' }); w.run(65000);
+  assert.ok(p.has('window')); assert.ok(!w.log.some((x) => x.k === 'ask'));
+  assert.ok(!w.says().some((x) => x.text === PERMISSION.ask.text));
+});

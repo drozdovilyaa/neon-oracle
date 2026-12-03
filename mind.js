@@ -35,7 +35,7 @@ const TAPS = (k) => k.startsWith('tap:') || k === 'pat' || k === 'longPress';
 const dayPart = (h) => (h >= 5 && h < 11 ? 'morning' : h < 17 && h >= 11 ? 'day' : h >= 17 && h < 22 ? 'evening' : 'night');
 
 export function createMind({ actor, story, now, rand = Math.random, hour = () => new Date().getHours(), progress = null,
-  avail = () => ({ motion: true, cam: true, mic: true }) }) {
+  avail = () => ({ motion: true, cam: true, mic: true }), canAsk = () => true }) {
   const between = ([a, b]) => a + rand() * (b - a);
   const t0 = now();
   const S = {
@@ -142,7 +142,7 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
     actor.chime();
     memSeq = null; S.dryFrom = t; S.hintAt = t + HINT_AFTER;
     const a = avail();
-    if (q.id === 'window' && progress.media === null && !a.cam && !a.mic) askAt = t + ASK_GAP;
+    if (q.id === 'window' && progress.media === null && !a.cam && !a.mic && canAsk()) askAt = t + ASK_GAP;
   }
 
   /* hints: point at something she can't tell yet, by a route this device has */

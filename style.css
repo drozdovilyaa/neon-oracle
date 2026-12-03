@@ -347,3 +347,10 @@ body.glitching main { animation: domGlitch .5s steps(1); }
 @media (prefers-reduced-motion: reduce) {
   .glitch::before, .glitch::after, .floor-grid { animation: none; }
 }
+
+/* Nova asks to see and hear you (after her first memory) */
+.ask { display: flex; gap: 8px; justify-content: center; margin-top: 10px; position: relative; z-index: 6; animation: askIn .6s ease-out; }
+.ask[hidden] { display: none; }
+.ask .btn { font-size: 13px; padding: 8px 14px; }
+.ask .no { padding: 8px 12px; opacity: .7; }
+@keyframes askIn { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }

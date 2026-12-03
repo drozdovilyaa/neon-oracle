@@ -6,6 +6,8 @@ import { Nova } from './nova.js?v=1796310705';
 import { createMind } from './mind.js?v=1796310705';
 import * as story from './story.js?v=1796310705';
 import { startSenses, createTaps } from './senses.js?v=1796310705';
+import { createProgress } from './progress.js?v=1796310705';
+import { createLayers } from './layers.js?v=1796310705';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -759,8 +761,9 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
   };
 
 
-  let scene = null;
+  let scene = null, sceneKey = '';
   function setScene(key) {
+    sceneKey = key;
     reset();
     scene = SCENES[key]();
     scene.init();
@@ -896,6 +899,7 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
     last = t;
     reset();
     scene.draw(dt, t);
+    if (sceneKey === 'home') layers.draw(ctx, W, H, t); // what she remembers, behind everything
     drawOverlay(dt);
     idleLife(dt);
     mind.setMode(mindMode());
@@ -976,8 +980,28 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
     else lineTimer = setTimeout(finish, 12000); // safety net if the clip never reports its end
   }
   Nova.init(novaEl);
+  // what this visitor has found (kept across visits) and the background it paints
+  const progress = createProgress({ memories: story.MEMORIES });
+  if (params.get('reset') === '1') {
+    progress.reset(); params.delete('reset');
+    history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+  }
+  progress.startVisit();
+  const layers = createLayers();
+  layers.set(progress.found);
+  Nova.setWarmth(progress.found.length / 10);
+  const askEl = $('#ask');
+
   const actor = {
     say: showLine,
+    discover: (id) => { // a memory comes back: glitch, her world changes, a little buzz
+      glitchDom(); Nova.glitch();
+      layers.add(id, performance.now());
+      Nova.setWarmth(progress.found.length / 10);
+      buzz([20, 40, 20]);
+    },
+    chime: () => Audio.chime(),
+    ask: () => { askEl.hidden = false; },
     feel: (name, ms) => Nova.feel(name, ms),
     sign: (k) => Nova.act('sign', k),
     base: (face, amt) => Nova.setBase(face, amt),
@@ -986,14 +1010,26 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
   if (tracing) window.__actor = actor;
 
   // her mind decides when she speaks, feels or acts; her senses tell it what you do
-  const mind = createMind({ actor, story, now: () => performance.now() });
+  const mind = createMind({
+    actor, story, now: () => performance.now(), progress,
+    avail: () => senses.available(),
+    canAsk: () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+  });
   const mindMode = () => {
     const st = app.dataset.state;
     return st === 'idle' ? (app.classList.contains('dreaming') ? 'dream' : 'idle') : st === 'result' ? 'result' : 'busy';
   };
   const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode, audioContext: () => Audio.context() });
-  if (tracing) { window.__mind = mind; window.__senses = senses; }
-  if (params.get('debug') === '1') import('./debug.js?v=1796310705').then((m) => m.startDebug({ mind, senses }));
+  if (tracing) { window.__mind = mind; window.__senses = senses; window.__progress = progress; window.__layers = layers; }
+  const answerAsk = async (yes) => {
+    askEl.hidden = true;
+    let ok = false;
+    if (yes) { const r = await senses.enableMedia(); ok = r.mic || r.cam; }
+    mind.event({ type: 'media', ok });
+  };
+  askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
+  askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
+  if (params.get('debug') === '1') import('./debug.js?v=1796310705').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1319,7 +1355,7 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
     log.textContent = '';
     hint.classList.remove('error');
     hint.textContent = HINT_IDLE;
-    if (scans >= 2) setTimeout(() => mind.event({ type: 'rescan' }), 900); // back for yet another future
+    if (scans >= 2) { const n = scans; setTimeout(() => mind.event({ type: 'rescan', n }), 900); } // back for yet another future
   }
 
   /* ------------------------------------------------------------------ */
@@ -1346,7 +1382,12 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
     if (region) { onNova.add(e.pointerId); taps.down(e.pointerId, e.clientX, e.clientY, performance.now(), region); }
     else mind.event({ type: 'input' });
   }, { capture: true });
-  window.addEventListener('pointermove', (e) => { if (onNova.has(e.pointerId)) taps.move(e.pointerId, e.clientX, e.clientY); }, { capture: true });
+  // every coalesced sample: a fast rub happens within a frame or two
+  window.addEventListener('pointermove', (e) => {
+    if (!onNova.has(e.pointerId)) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ce of evs.length ? evs : [e]) taps.move(e.pointerId, ce.clientX, ce.clientY);
+  }, { capture: true });
   const tapUp = (e) => {
     if (!onNova.delete(e.pointerId)) return;
     idleT = 0;
@@ -1379,12 +1420,28 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
   function greet() {
     Audio.unlock();
     if (greeted) return;
-    greeted = true;
     Audio.powerUp();
-    Audio.speak("Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future.");
+    const g = progress.visits > 1 ? (progress.found.length ? story.GREETINGS.returningFound : story.GREETINGS.returning) : story.GREETINGS.first;
+    Audio.speak(g.say || g.text);
+    if (tracing) window.__greeting = g.say || g.text;
     requestTilt();
-    senses.enableMotion(); // inside the gesture: iOS asks for motion permission here
+    markGreeted();
   }
+  // her first wake this visit: sound is unlocked, so her memories can begin
+  function markGreeted() {
+    if (greeted) return;
+    greeted = true;
+    mind.event({ type: 'greeted' });
+  }
+  // the very first gesture of the visit: ask for motion (iOS), and the camera + mic if she was allowed before
+  let firstGesture = true;
+  const onFirstGesture = () => {
+    if (!firstGesture) return;
+    firstGesture = false;
+    senses.enableMotion();
+    if (progress.media === 'granted') senses.enableMedia();
+  };
+  ['pointerup', 'keydown'].forEach((ev) => window.addEventListener(ev, onFirstGesture, { capture: true }));
   window.addEventListener('pointermove', (e) => {
     if (swipe && e.pointerId === swipe.id) {
       swipe.trail.push({ x: e.clientX, y: e.clientY, t: performance.now() });
@@ -1455,7 +1512,7 @@ import { startSenses, createTaps } from './senses.js?v=1796310705';
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
     paintSnd();
-    if (!Audio.muted) { greeted = true; Audio.speak('Voice online.'); }
+    if (!Audio.muted) { markGreeted(); Audio.speak('Voice online.'); }
   });
   paintSnd();
 
