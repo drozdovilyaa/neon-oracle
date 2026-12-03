@@ -324,6 +324,21 @@ body.glitching main { animation: domGlitch .5s steps(1); }
 @keyframes legendGlow {
   50% { box-shadow: 0 0 50px rgba(255, 215, 0, .7), inset 0 0 50px rgba(255, 215, 0, .25); }
 }
+/* SIGNAL BLEED: her own past leaks through, red and torn */
+.card.bleed { border-color: #ff2b4a; animation: bleedJolt 3.2s steps(1) infinite; }
+.card.bleed .ptitle { color: #ffd6dc; }
+@keyframes bleedJolt { 0%, 91%, 100% { translate: 0 0; filter: none; } 92% { translate: -3px 1px; filter: hue-rotate(-20deg) saturate(1.6); } 95% { translate: 2px -1px; } }
+/* her own future: long, so smaller type and the card scrolls */
+.card.ending { max-height: 58vh; overflow-y: auto; overscroll-behavior: contain; }
+.card.ending .ptitle { font-size: clamp(22px, 6.4vw, 34px); }
+.card.ending .ptext { font-size: clamp(16px, 4.4vw, 20px); }
+.woven { display: none; }
+.card.ending .woven { display: block; opacity: 0; transition: opacity 1.4s ease; }
+.card.ending.done .woven { opacity: 1; }
+.woven p { font-size: clamp(14px, 4vw, 18px); line-height: 1.45; color: #ffe9dc; margin: 0 0 4px; }
+.woven p.frame { margin-top: 14px; color: var(--accent2); letter-spacing: .04em; }
+#restart { display: none; }
+.screen-result.ending #restart { display: inline-block; }
 .actions { display: flex; gap: 12px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
 .btn {
   font-family: "Orbitron", sans-serif; font-weight: 700; font-size: clamp(14px, 4.2vw, 17px); letter-spacing: .1em;

@@ -690,6 +690,7 @@ import { makeScenes } from './scenes.js?v=1796315325';
   let scene = null, sceneKey = '';
   function setScene(key) {
     sceneKey = key;
+    if (tracing) { window.__sceneKey = key; if (key === 'home') window.__homeScene = progress.ended ? 'dawn' : 'home'; }
     reset();
     scene = SCENES[key]();
     scene.init();
@@ -1177,7 +1178,8 @@ import { makeScenes } from './scenes.js?v=1796315325';
     const a = analyze();
     const pred = choose(a.seed, {
       forceLegendary: params.get('legendary') === '1',
-      found: progress.found.length, seenBleed: progress.seenBleed || [], ended: progress.ended, endingReady: false,
+      found: progress.found.length, seenBleed: progress.seenBleed, ended: progress.ended, endingReady: mind.endingReady(),
+      forceBleed: tracing && window.__forceBleed === true,
     });
     setIntensity(8);
     // she gasps as your print streams into her
@@ -1226,23 +1228,50 @@ import { makeScenes } from './scenes.js?v=1796315325';
     Audio.music.setMode('result');
     glitchDom();
     buzz(pred.legendary ? [80, 40, 80, 40, 300] : [80, 40, 200]);
-    showResult(pred, my, a);
+    if (pred.bleed) progress.markBleed(pred.id);
+    // her own future: what this device could never reach is told on the card, then everything is hers again
+    const woven = pred.ending ? mind.unreachable() : [];
+    if (pred.ending) {
+      woven.forEach((id) => progress.add(id, true));
+      progress.setEnded();
+      layers.set(progress.found);
+      Nova.setWarmth(1);
+    }
+    showResult(pred, my, a, woven);
     shockwave(W / 2, FY(), pred.accent);
   }
 
-  function showResult(pred, my, a) {
+  // the ending's woven memories: a framing line, then that memory's own lines
+  const wovenLines = (ids) => ids.flatMap((id) => [{ text: story.ENDING_WOVEN[id].text, frame: true },
+    ...story.MEMORIES.find((m) => m.id === id).lines.map((l) => ({ text: l.text }))]);
+  // the readout, then each woven line in order; stops when the reading is left (run token)
+  function speakChain(texts, my, i = 0) {
+    if (my !== run || i >= texts.length) return;
+    if (Audio.line(texts[i], () => setTimeout(() => speakChain(texts, my, i + 1), 350))) return;
+    // refused: another voice is still talking (wait for it), or muted / locked (move on)
+    setTimeout(() => speakChain(texts, my, Audio.speaking ? i : i + 1), Audio.speaking ? 500 : 0);
+  }
+
+  function showResult(pred, my, a, woven = []) {
     root.setProperty('--accent', pred.accent);
     root.setProperty('--accent2', pred.accent2);
     setScene(pred.scene);
     setState('result');
     placeNova('result');
     Nova.setMode('result');
-    Nova.setLook(pred.legendary ? 'legendary' : pred.id);
+    Nova.setLook(pred.legendary ? 'legendary' : pred.look || pred.id);
     const idx = ALL.indexOf(pred) + 1;
     $('#pCode').textContent = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
     $('#pYear').textContent = `FORECAST // ${YEAR}`;
     card.classList.remove('done');
     card.classList.toggle('legendary', !!pred.legendary);
+    card.classList.toggle('bleed', !!pred.bleed);
+    card.classList.toggle('ending', !!pred.ending);
+    screenResult.classList.toggle('ending', !!pred.ending);
+    card.scrollTop = 0;
+    const wl = wovenLines(woven), wv = $('#pWoven');
+    wv.textContent = '';
+    for (const l of wl) { const el = document.createElement('p'); el.textContent = l.text; if (l.frame) el.className = 'frame'; wv.appendChild(el); }
     screenResult.classList.remove('reveal', 'done');
     $('#pTyped').textContent = '';
     $('#pRest').textContent = pred.text;
@@ -1255,7 +1284,8 @@ import { makeScenes } from './scenes.js?v=1796315325';
       beep(330, 0.3, 'sine', 0.04);
       scramble(title, pred.title, 1100).then(() => {
         if (my !== run) return;
-        Audio.speak(readout(pred));
+        if (pred.ending) speakChain([readout(pred), ...wl.map((l) => l.text)], my);
+        else Audio.speak(readout(pred));
         typewrite(pred.text, () => {
           card.classList.add('done');
           screenResult.classList.add('done');
@@ -1270,7 +1300,8 @@ import { makeScenes } from './scenes.js?v=1796315325';
     Audio.stopVoice();
     Audio.music.stop();
     screenResult.classList.remove('reveal', 'done');
-    card.classList.remove('legendary', 'done');
+    card.classList.remove('legendary', 'done', 'bleed', 'ending');
+    screenResult.classList.remove('ending');
     Nova.setLook(null);
     Nova.setMode('awake');
     placeNova('awake');
@@ -1350,7 +1381,7 @@ import { makeScenes } from './scenes.js?v=1796315325';
     Audio.unlock();
     if (greeted) return;
     Audio.powerUp();
-    const g = progress.visits > 1 ? (progress.found.length ? story.GREETINGS.returningFound : story.GREETINGS.returning) : story.GREETINGS.first;
+    const g = progress.ended ? story.GREETINGS.ended : progress.visits > 1 ? (progress.found.length ? story.GREETINGS.returningFound : story.GREETINGS.returning) : story.GREETINGS.first;
     Audio.speak(g.say || g.text);
     if (tracing) window.__greeting = g.say || g.text;
     requestTilt();
@@ -1432,6 +1463,14 @@ import { makeScenes } from './scenes.js?v=1796315325';
   // iOS only lets audio/speech start from touchend/click (not touchstart), so unlock on every early gesture
   ['touchend', 'pointerup', 'click', 'keydown'].forEach((ev) => window.addEventListener(ev, () => Audio.unlock(), { capture: true, passive: true }));
 
+  // START OVER (after the ending): forget everything, reload clean
+  $('#restart').addEventListener('click', () => {
+    progress.reset();
+    const u = new URL(location.href);
+    ['reset', 'p'].forEach((k) => u.searchParams.delete(k));
+    location.replace(u.href);
+  });
+
   $('#again').addEventListener('click', () => {
     Audio.unlock();
     goHome();
@@ -1464,4 +1503,4 @@ import { makeScenes } from './scenes.js?v=1796315325';
   const q = params.get('p');
   // the app opens in the dreaming state
   if (!q) requestAnimationFrame(() => requestAnimationFrame(startDreaming));
-  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze()); } }
+  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze(), p.ending ? mind.unreachable() : []); } }
