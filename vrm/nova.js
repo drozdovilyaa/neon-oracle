@@ -104,7 +104,7 @@ async function clip(url) {
 }
 async function speak() {
   const ctx = audioCtx(); // created inside the tap, so iOS allows sound
-  const buf = await clip(`../voice/${LINES[lineIdx]}.mp3?v=1`);
+  const buf = await clip(`../voice/${LINES[lineIdx]}.mp3?v=2`);
   if (src) try { src.stop(); } catch (e) {}
   src = ctx.createBufferSource(); src.buffer = buf; src.connect(analyser);
   src.onended = () => { talking = false; };

@@ -266,10 +266,10 @@
   /* pre-generated clips: voice/lines.json maps normalised text → clip id */
   const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
   let clipIds = null; const clipData = new Map(), clipBuf = new Map();
-  const manifest = fetch('voice/lines.json?v=2').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
+  const manifest = fetch('voice/lines.json?v=3').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
   const clipFor = (text) => clipIds && clipIds[norm(text)];
   function fetchClip(id) {
-    if (!clipData.has(id)) clipData.set(id, fetch(`voice/${id}.mp3?v=1`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }));
+    if (!clipData.has(id)) clipData.set(id, fetch(`voice/${id}.mp3?v=2`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }));
     return clipData.get(id);
   }
   function decodeClip(id) {
