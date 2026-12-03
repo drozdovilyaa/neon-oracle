@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './vendor/three-vrm.module.min.js';
+import { styleNova } from './style.js';
 
 const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -14,9 +15,9 @@ document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(22, innerWidth / innerHeight, 0.1, 20);
-const key = new THREE.DirectionalLight(0xffffff, 1.1); key.position.set(-1, 1.5, 2); scene.add(key);
+const key = new THREE.DirectionalLight(0xfff4ee, 1.35); key.position.set(-1, 1.5, 2); scene.add(key);
 const rim = new THREE.DirectionalLight(0x5fd8ff, 1.6); rim.position.set(1.5, 1.2, -1.5); scene.add(rim);
-scene.add(new THREE.AmbientLight(0x8a7cff, 0.25));
+scene.add(new THREE.AmbientLight(0xb0a8ff, 0.3));
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
@@ -24,7 +25,7 @@ addEventListener('resize', () => {
 });
 
 /* ---------------- state ---------------- */
-let vrm = null, headY = 1.4;
+let vrm = null, headY = 1.4, look = null;
 const lookTarget = new THREE.Object3D(); scene.add(lookTarget);
 const S = { yaw: 0, pitch: 0, roll: 0, tYaw: 0, tPitch: 0, tRoll: 0, tiltX: 0, tiltY: 0, tTiltX: 0, tTiltY: 0, nod: 0 };
 const expr = { happy: 0, surprised: 0, relaxed: 0 }, exprT = { happy: 0.25, surprised: 0, relaxed: 0 };
@@ -56,10 +57,12 @@ loader.load('nova.vrm', (gltf) => {
   h.getNormalizedBoneNode('rightUpperArm').rotation.z = 1.2;
   h.getNormalizedBoneNode('leftLowerArm').rotation.z = -0.15;
   h.getNormalizedBoneNode('rightLowerArm').rotation.z = 0.15;
+  look = styleNova(vrm);
   vrm.update(0);
   const head = h.getRawBoneNode('head').getWorldPosition(new THREE.Vector3());
   headY = head.y + 0.06;
   vrm.lookAt.target = lookTarget;
+  window.__nova = { vrm, scene, THREE };
   frame();
   document.getElementById('load').remove();
   greet();
@@ -189,6 +192,7 @@ function loop(now) {
   }
 
   vrm.update(dts);
+  if (look) look.tick(now);
   renderer.render(scene, camera);
 }
 requestAnimationFrame(loop);
