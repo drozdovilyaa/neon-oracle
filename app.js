@@ -1,8 +1,8 @@
 /* NEON ORACLE — demo prototype
  * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
+ * The oracle is Nova, a 3D anime girl (nova.js).
  */
-(() => {
-  'use strict';
+import { Nova } from './nova.js?v=1796286999';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -787,7 +787,7 @@
     octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over';
   }
 
-  // fingerprint dissolves into particles that stream into the oracle's eye
+  // fingerprint dissolves into particles that stream to Nova
   function printParticles(target, color) {
     const box = printEl.getBoundingClientRect();
     const s = Math.min(box.width / 100, box.height / 120);
@@ -893,8 +893,8 @@
     reset();
     scene.draw(dt, t);
     drawOverlay(dt, t);
-    eyeLife(dt);
-    Girl.update(dt, t);
+    idleLife(dt);
+    Nova.update(dt, t);
   }
 
   /* ------------------------------------------------------------------ */
@@ -928,10 +928,9 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* Nova — the hologram girl (girl.js); idle "dreaming" when untouched  */
+  /* Nova (nova.js); idle "dreaming" when untouched                      */
   /* ------------------------------------------------------------------ */
-  const Girl = window.HoloGirl;
-  const holo = $('#holo');
+  const novaEl = $('#nova');
   const IDLE_MS = (parseFloat(new URLSearchParams(location.search).get('idle')) || 5) * 1000; // back to dreaming after this long without any action
   const whisperEl = $('#whisper');
   let whisperTimer = 0, idleT = 0, lastLookT = 0;
@@ -942,21 +941,20 @@
     whisperEl.style.top = `${hint.offsetTop - 6}px`; // speaks where the wake hint sits (hint hides meanwhile)
     whisperEl.classList.add('show');
     app.classList.add('whispering');
-    Girl.say(Math.min(2200, 300 + text.length * 70)); // her lips move with the words
+    Nova.say(Math.min(2200, 300 + text.length * 70)); // her lips move with the words
     whisperTimer = setTimeout(() => { whisperEl.classList.remove('show'); app.classList.remove('whispering'); }, 2600);
   }
-  Girl.init(holo, { onWhisper: (t) => { if (app.classList.contains('dreaming')) { whisper(t); Audio.whisper(t); } } });
-  Audio.onSpeech = (on) => Girl.talk(on);
-  Audio.onWord = () => Girl.wordPulse();
-  Audio.onLevel = (v) => Girl.voiceLevel(v);
+  Nova.init(novaEl, { onWhisper: (t) => { if (app.classList.contains('dreaming')) { whisper(t); Audio.whisper(t); } } });
+  Audio.onSpeech = (on) => Nova.talk(on);
+  Audio.onWord = () => Nova.wordPulse();
+  Audio.onLevel = (v) => Nova.voiceLevel(v);
 
-  const placeGirl = (pos) => { holo.dataset.pos = pos; };
-  const eyeCenter = () => Girl.faceCenter();
+  const placeNova = (pos) => { novaEl.dataset.pos = pos; };
 
   function startDreaming() {
     app.classList.add('dreaming');
-    placeGirl('dream');
-    Girl.setMode('dream');
+    placeNova('dream');
+    Nova.setMode('dream');
     hint.textContent = 'SWIPE TO WAKE NOVA';
     setStatus('DREAMING');
     if (scene && 'intensity' in scene) scene.intensity = 0.45;
@@ -973,20 +971,20 @@
     hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
     setStatus('STANDBY');
     if (scene && 'intensity' in scene) scene.intensity = 1;
-    placeGirl('awake');
-    Girl.setMode('awake');
-    Girl.startle();
-    if (x != null) { Girl.lookAtScreen(x, y); lastLookT = performance.now(); }
+    placeNova('awake');
+    Nova.setMode('awake');
+    Nova.startle();
+    if (x != null) { Nova.lookAtScreen(x, y); lastLookT = performance.now(); }
   }
 
-  function eyeLife(dt) {
+  function idleLife(dt) {
     const st = app.dataset.state;
     if (st !== 'idle') { idleT = 0; return; }
     if (!app.classList.contains('dreaming')) {
       idleT += dt;
       if (idleT > IDLE_MS) startDreaming();
       // after looking at your finger for a moment, she returns to eye contact
-      if (performance.now() - lastLookT > 1400) Girl.lookAtScreen(null);
+      if (performance.now() - lastLookT > 1400) Nova.lookAtScreen(null);
     }
   }
 
@@ -1110,7 +1108,7 @@
       ? { w: e.width || 0, h: e.height || 0, pressures: [e.pressure || 0], type: e.pointerType || 'mouse', x0: e.clientX, y0: e.clientY, tremor: 0, id: e.pointerId }
       : { w: 0, h: 0, pressures: [0], type: 'keyboard', x0: 0, y0: 0, tremor: 0, id: -1 };
     hint.classList.remove('error');
-    Girl.setMode('scan');
+    Nova.setMode('scan');
     setState('scanning');
     setStatus('SCANNING');
     log.textContent = '';
@@ -1126,7 +1124,7 @@
     if (app.dataset.state !== 'scanning') return;
     const p = Math.max(0, Math.min(1, (n - holdStart) / HOLD_MS));
     setProgress(p);
-    Girl.setScanProgress(p); // her pupils dilate as she reads you
+    Nova.setScanProgress(p); // her pupils dilate as she reads you
     hint.textContent = `SCANNING ${String(Math.floor(p * 100)).padStart(2, '0')}%  HOLD STILL`;
     if (scene && 'intensity' in scene) scene.intensity = 1 + p * 5;
     const want = Math.floor(p * LOG_LINES.length);
@@ -1147,8 +1145,8 @@
     pushLog('> ERR: CONTACT INTERRUPTED');
     Audio.fail();
     buzz([40, 40, 40]);
-    Girl.setMode('awake');
-    Girl.glitch();
+    Nova.setMode('awake');
+    Nova.glitch();
     if (scene && 'intensity' in scene) scene.intensity = 1;
     const from = parseFloat(scanRect.getAttribute('height')) / 120;
     const t0 = performance.now();
@@ -1178,21 +1176,21 @@
     const forced = params.get('legendary') === '1';
     current = { pred: choose(a.seed, forced), reading: a };
     if (scene && 'intensity' in scene) scene.intensity = 8;
-    // the eye locks on (slit pupil), the print streams into it
-    Girl.setMode('absorb');
-    const eye = eyeCenter();
+    // she gasps as your print streams into her
+    Nova.setMode('absorb');
+    const face = Nova.faceCenter();
     printEl.classList.add('dissolved');
     const color = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#00f0ff';
-    const dur = printParticles(eye, color);
+    const dur = printParticles(face, color);
     scramble(hint, 'DECRYPTING YOUR TIMELINE', 900);
     await wait(dur);
     if (my !== run) return;
-    Girl.glitch();
-    Girl.setGlow(1);
+    Nova.glitch();
+    Nova.setGlow(1);
     beep(1760, 0.3, 'triangle', 0.05);
     await wait(550);
     if (my !== run) return;
-    await trance(my, eye);
+    await trance(my, face);
     if (my !== run) return;
     reveal(current.pred, my);
   }
@@ -1203,8 +1201,8 @@
     tranceOrigin = origin;
     setScene('trance');
     setState('trance');
-    placeGirl('trance');
-    Girl.setMode('trance');
+    placeNova('trance');
+    Nova.setMode('trance');
     setStatus('TRANCE');
     Audio.music.start('trance');
     await wait(700);
@@ -1236,9 +1234,9 @@
     root.setProperty('--accent2', pred.accent2);
     setScene(pred.scene);
     setState('result');
-    placeGirl('result');
-    Girl.setMode('result');
-    Girl.setLook(pred.legendary ? 'legendary' : pred.id);
+    placeNova('result');
+    Nova.setMode('result');
+    Nova.setLook(pred.legendary ? 'legendary' : pred.id);
     setStatus(`SECTOR ${pred.sector}`);
     const idx = ALL.indexOf(pred) + 1;
     current.code = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
@@ -1278,9 +1276,9 @@
     Audio.music.stop();
     screenResult.classList.remove('reveal', 'done');
     card.classList.remove('legendary', 'done');
-    Girl.setLook(null);
-    Girl.setMode('awake');
-    placeGirl('awake');
+    Nova.setLook(null);
+    Nova.setMode('awake');
+    placeNova('awake');
     printEl.classList.remove('dissolved');
     root.removeProperty('--accent');
     root.removeProperty('--accent2');
@@ -1367,8 +1365,8 @@
       if (e.width > reading.w) reading.w = e.width;
       if (e.height > reading.h) reading.h = e.height;
     }
-    if (app.dataset.state === 'idle' && !app.classList.contains('dreaming') && (e.pointerType !== 'mouse' || e.buttons)) { Girl.lookAtScreen(e.clientX, e.clientY); lastLookT = performance.now(); }
-    if (e.pointerType === 'mouse') Girl.setTilt((e.clientX / W - 0.5) * 1.4, (e.clientY / H - 0.5) * 1.0);
+    if (app.dataset.state === 'idle' && !app.classList.contains('dreaming') && (e.pointerType !== 'mouse' || e.buttons)) { Nova.lookAtScreen(e.clientX, e.clientY); lastLookT = performance.now(); }
+    if (e.pointerType === 'mouse') Nova.setTilt((e.clientX / W - 0.5) * 1.4, (e.clientY / H - 0.5) * 1.0);
   });
 
   // keyboard: hold Space / Enter on the scanner
@@ -1400,7 +1398,7 @@
     base.g += (e.gamma - base.g) * 0.01; // slowly re-centre to however the phone is held
     base.b += (e.beta - base.b) * 0.01;
     const clamp = (v) => Math.max(-1, Math.min(1, v));
-    Girl.setTilt(clamp((e.gamma - base.g) / 15), clamp((e.beta - base.b) / 15));
+    Nova.setTilt(clamp((e.gamma - base.g) / 15), clamp((e.beta - base.b) / 15));
   });
 
   // iOS only lets audio/speech start from touchend/click (not touchstart), so unlock on every early gesture
@@ -1446,4 +1444,3 @@
   // the app opens in the dreaming state
   if (!q) requestAnimationFrame(() => requestAnimationFrame(startDreaming));
   if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run); } }
-})();
