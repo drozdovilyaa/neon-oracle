@@ -205,7 +205,8 @@ body:has(#app[data-state="result"]) #fx { opacity: .5; }
 }
 #holo.is3d canvas.nova3d { opacity: 1; }
 #holo .holo-svg { transition: transform .6s ease, opacity .9s; }
-#holo.is3d .holo-svg { opacity: 0; }
+#holo.is3d .holo-svg { opacity: 0; animation: none !important; } /* the lag animation sets opacity: don't let the 2D girl flash through */
+#holo.svg-off .holo-svg { display: none; }
 #holo.glitch canvas.nova3d { animation: callLag .42s steps(1); }
 
 /* call badge */

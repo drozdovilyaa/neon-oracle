@@ -260,5 +260,6 @@ async function start() {
   Object.defineProperty(G, 'look', { get: () => look, configurable: true });
   Object.assign(G, api);
   requestAnimationFrame(() => root.classList.add('is3d'));
+  setTimeout(() => root.classList.add('svg-off'), 1200); // after the cross-fade the SVG is gone for good (no flashes, no layout cost)
   window.__nova3d = { vrm, scene, camera, renderer };
 }
