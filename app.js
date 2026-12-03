@@ -2,14 +2,14 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796318174';
-import { createMind } from './mind.js?v=1796318174';
-import * as story from './story.js?v=1796318174';
-import { startSenses, createTaps } from './senses.js?v=1796318174';
-import { createProgress } from './progress.js?v=1796318174';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796318174';
-import { createLayers } from './layers.js?v=1796318174';
-import { makeScenes } from './scenes.js?v=1796318174';
+import { Nova } from './nova.js?v=1796319962';
+import { createMind } from './mind.js?v=1796319962';
+import * as story from './story.js?v=1796319962';
+import { startSenses, createTaps } from './senses.js?v=1796319962';
+import { createProgress } from './progress.js?v=1796319962';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796319962';
+import { createLayers } from './layers.js?v=1796319962';
+import { makeScenes } from './scenes.js?v=1796319962';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -956,7 +956,7 @@ import { makeScenes } from './scenes.js?v=1796318174';
   };
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796318174').then((m) => m.startDebug({ mind, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796319962').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1268,6 +1268,7 @@ import { makeScenes } from './scenes.js?v=1796318174';
     card.classList.toggle('bleed', !!pred.bleed);
     card.classList.toggle('ending', !!pred.ending);
     screenResult.classList.toggle('ending', !!pred.ending);
+    screenResult.classList.toggle('ended', progress.ended); // START OVER stays on every reading after the ending
     card.scrollTop = 0;
     const wl = wovenLines(woven), wv = $('#pWoven');
     wv.textContent = '';
@@ -1301,7 +1302,7 @@ import { makeScenes } from './scenes.js?v=1796318174';
     Audio.music.stop();
     screenResult.classList.remove('reveal', 'done');
     card.classList.remove('legendary', 'done', 'bleed', 'ending');
-    screenResult.classList.remove('ending');
+    screenResult.classList.remove('ending', 'ended');
     Nova.setLook(null);
     Nova.setMode('awake');
     placeNova('awake');

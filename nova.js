@@ -10,8 +10,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './nova/vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './nova/vendor/three-vrm.module.min.js';
-import { styleNova } from './nova/style.js?v=1796318174';
-import { createFace, FACES } from './nova/face.js?v=1796318174';
+import { styleNova } from './nova/style.js?v=1796319962';
+import { createFace, FACES } from './nova/face.js?v=1796319962';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const ease = (c, t, dt, tau) => c + (t - c) * (1 - Math.exp(-dt / tau));

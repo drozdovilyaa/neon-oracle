@@ -46,6 +46,9 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
   };
   const lastAt = {}, history = {}, lastVariant = {}, heard = new Set(), hits = {};
   let token = 0, storyQ = null, lastTick = t0;
+  // the senses release the mic + camera during a reading: what was live when she left home still counts there
+  let liveAvail = null;
+  const reachAvail = () => (LIVE(S.mode) || !liveAvail ? avail() : liveAvail);
   const memQ = []; // found memories waiting to be told
   let memSeq = null, askAt = 0; // the memory being told; when to ask for camera + mic
 
@@ -146,9 +149,9 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
   }
 
   /* hints: point at something she can't tell yet, by a route this device has */
-  function route(id) {
+  function route(id, a = avail()) {
     const rs = UNLOCK[id]; if (!rs) return 'main'; // window: stillness
-    const a = avail(), main = rs.find((r) => !r.alt);
+    const main = rs.find((r) => !r.alt);
     if (!main.sensor || a[main.sensor]) return 'main';
     return rs.some((r) => r.alt && !a[r.alt]) ? 'alt' : null;
   }
@@ -244,6 +247,7 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
     if (m === S.mode) return;
     // leaving mid-memory: the line that was cut is said again when she's back
     const prev = S.mode;
+    if (LIVE(prev) && !LIVE(m)) liveAvail = avail();
     if (memSeq && !LIVE(m) && memSeq.saying !== null) { memSeq.i = memSeq.saying; memSeq.saying = null; memSeq.nextAt = 0; }
     S.mode = m; storyQ = null;
     // Nova.setMode resets her face, so the mood face is always sent again
@@ -257,10 +261,16 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
     event, tick, setMode,
     unlock: (id) => found(id, true), // debug: skips the unlock order
     // memories this device can never reach (no mic, no motion…): the ending tells them instead
-    unreachable: () => (progress && story.MEMORIES ? story.MEMORIES.filter((m) => !progress.has(m.id) && !route(m.id)).map((m) => m.id) : []),
+    unreachable() {
+      if (!progress || !story.MEMORIES) return [];
+      const a = reachAvail();
+      return story.MEMORIES.filter((m) => !progress.has(m.id) && !route(m.id, a)).map((m) => m.id);
+    },
+    // every reachable memory found and told (one still waiting to be told holds the ending back)
     endingReady() {
-      if (!progress || progress.ended || !story.MEMORIES) return false;
-      return story.MEMORIES.every((m) => progress.has(m.id) || !route(m.id));
+      if (!progress || progress.ended || !story.MEMORIES || memSeq || memQ.length) return false;
+      const a = reachAvail();
+      return story.MEMORIES.every((m) => progress.has(m.id) || !route(m.id, a));
     },
     get state() {
       return { ...S, mood: { ...S.mood }, story: storyQ ? storyQ.i : null, found: progress ? progress.found : [],

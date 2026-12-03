@@ -216,3 +216,25 @@ test('endingReady false once ended; no hints after the ending', () => {
   const hintTexts = new Set(MEMORIES.flatMap((m) => [...m.hints, ...(m.altHints || [])]).map((u) => u.text));
   assert.ok(!w.says().some((x) => hintTexts.has(x.text)));
 });
+
+// final review #1: senses release the mic/camera during a reading; what was live a moment ago still counts as reachable
+test('endingReady: a granted mic stays reachable while its tracks are released for a reading', () => {
+  let a = all;
+  const w = world({ progress: prog(['window', 'kai', 'blackout', 'dark', 'wave', 'room7', 'name', 'chair', 'ceiling']), avail: () => a });
+  w.mind.setMode('idle');
+  w.mind.setMode('busy'); a = none(); // the scan starts, the tracks stop
+  assert.equal(w.mind.endingReady(), false);
+  assert.deepEqual(w.mind.unreachable(), []);
+  w.mind.setMode('idle'); // back home and still no mic: now it really is gone
+  assert.equal(w.mind.endingReady(), true);
+});
+// final review #2: a memory found but not yet told holds the ending back
+test('endingReady waits until the last memory has been told', () => {
+  const w = world({ progress: prog(REACH7.filter((id) => id !== 'chair')), avail: none });
+  w.mind.setMode('idle');
+  w.mind.unlock('chair');
+  assert.equal(w.mind.endingReady(), false, 'queued, not told');
+  w.run(60000);
+  assert.notEqual(w.mind.state.focus, 'memory');
+  assert.equal(w.mind.endingReady(), true, 'told');
+});

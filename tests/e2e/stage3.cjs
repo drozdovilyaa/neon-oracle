@@ -78,6 +78,8 @@ const REACHABLE = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair']
     c.ok((await page.evaluate(() => window.__sceneKey)) === 'home' && (await page.evaluate(() => window.__homeScene)) === 'dawn', 'home is dawn now');
     await scan(h);
     c.ok((await title(page)) !== 'MIA // HER OWN FUTURE', 'not the ending again: ' + await title(page));
+    await typedOut(page); await page.waitForTimeout(1200);
+    c.ok(await visible(page, '#restart'), '#restart on every reading after the ending'); // final review #3
     await page.click('#again').catch(() => {});
 
     await page.goto(h.base + '?test=1'); await ready(page); await load(page);
