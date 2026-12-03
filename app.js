@@ -9,7 +9,7 @@ import { startSenses, createTaps } from './senses.js?v=1796319962';
 import { createProgress } from './progress.js?v=1796319962';
 import { ALL, readout, choosePrediction } from './predictions.js?v=1796319962';
 import { createLayers } from './layers.js?v=1796319962';
-import { TRANCE_LINES as tranceLines, APP_LINES } from './voice-plan.js?v=1796318174';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796318174';
 import { makeScenes } from './scenes.js?v=1796319962';
 
   const $ = (s) => document.querySelector(s);
@@ -904,9 +904,17 @@ import { makeScenes } from './scenes.js?v=1796319962';
       lineTimer = setTimeout(() => { if (my === lineToken) endLine(); }, Math.max(500, readMs - (performance.now() - shownAt)));
     };
     const voiced = Audio.line(text, finish, { soft: app.classList.contains('dreaming') });
-    if (!voiced) { const ms = Math.min(2400, 500 + text.length * 70); Nova.say(ms - 300); lineTimer = setTimeout(finish, ms); }
+    if (!voiced) { const ms = silentLips(text); lineTimer = setTimeout(finish, ms); }
     else lineTimer = setTimeout(finish, 12000); // safety net if the clip never reports its end
   }
+  // her lips move without sound: muted, or the clip hasn't downloaded yet (it never starts late). Returns the time.
+  function silentLips(text) {
+    const ms = Math.min(2400, 500 + text.length * 70);
+    Nova.say(ms - 300);
+    if (tracing) window.__lipsSilent = (window.__lipsSilent || 0) + 1;
+    return ms;
+  }
+  const speakOrLips = (text) => { if (!Audio.speak(text)) silentLips(text); };
   Nova.init(novaEl);
   // what this visitor has found (kept across visits) and the background it paints
   const progress = createProgress({ memories: story.MEMORIES });
@@ -1216,7 +1224,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
       if (my !== run) return;
       el.textContent = line;
       el.classList.remove('out');
-      Audio.speak(line);
+      speakOrLips(line);
       await wait(LINE_MS);
       el.classList.add('out');
       await wait(LINE_FADE_MS);
@@ -1249,8 +1257,10 @@ import { makeScenes } from './scenes.js?v=1796319962';
   function speakChain(texts, my, i = 0) {
     if (my !== run || i >= texts.length) return;
     if (Audio.line(texts[i], () => setTimeout(() => speakChain(texts, my, i + 1), 350))) return;
-    // refused: another voice is still talking (wait for it), or muted / locked (move on)
-    setTimeout(() => speakChain(texts, my, Audio.speaking ? i : i + 1), Audio.speaking ? 500 : 0);
+    // refused: another voice is still talking (wait for it); the clip isn't in yet (silent lips); muted / locked (move on)
+    if (Audio.speaking) { setTimeout(() => speakChain(texts, my, i), 500); return; }
+    const ms = !Audio.muted && !Audio.hasClip(texts[i]) ? silentLips(texts[i]) : 0;
+    setTimeout(() => speakChain(texts, my, i + 1), ms);
   }
 
   function showResult(pred, my, a, woven = []) {
@@ -1287,7 +1297,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
       scramble(title, pred.title, 1100).then(() => {
         if (my !== run) return;
         if (pred.ending) speakChain([readout(pred), ...wl.map((l) => l.text)], my);
-        else Audio.speak(readout(pred));
+        else speakOrLips(readout(pred));
         typewrite(pred.text, () => {
           card.classList.add('done');
           screenResult.classList.add('done');
@@ -1384,7 +1394,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
     if (greeted) return;
     Audio.powerUp();
     const g = progress.ended ? story.GREETINGS.ended : progress.visits > 1 ? (progress.found.length ? story.GREETINGS.returningFound : story.GREETINGS.returning) : story.GREETINGS.first;
-    Audio.speak(g.say || g.text);
+    speakOrLips(g.say || g.text);
     if (tracing) window.__greeting = g.say || g.text;
     requestTilt();
     markGreeted();
@@ -1500,6 +1510,9 @@ import { makeScenes } from './scenes.js?v=1796319962';
   resize();
   window.addEventListener('resize', resize);
   requestAnimationFrame((t) => { last = t; frame(t); });
+  // her voice: the starter pack first, then every other clip in story order (spec §12)
+  Audio.preload(STARTER(story));
+  Audio.prefetch(voiceOrder({ story, readouts: ALL.map(readout), year: YEAR }));
 
   // Debug helper: ?p=<id> jumps straight to a prediction (e.g. ?p=travel, ?p=golden)
   const q = params.get('p');

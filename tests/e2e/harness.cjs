@@ -17,6 +17,8 @@ async function open(query = '', opts = {}) {
   });
   // opts.storage: localStorage to seed before the app starts (first load only)
   if (opts.storage) await context.addInitScript((st) => { if (!sessionStorage.getItem('__seeded')) { sessionStorage.setItem('__seeded', '1'); for (const k in st) localStorage.setItem(k, st[k]); } }, opts.storage);
+  // opts.before(context): extra routes etc. before the page loads (registered later, so they win)
+  if (opts.before) await opts.before(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));

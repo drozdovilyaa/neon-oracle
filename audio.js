@@ -249,11 +249,12 @@
 
   /* pre-generated clips: voice/lines.json maps normalised text → clip id */
   const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
-  let clipIds = null; const clipData = new Map(), clipBuf = new Map();
+  let clipIds = null; const clipData = new Map(), clipBuf = new Map(), clipHave = new Set(); // clipHave: bytes in memory
   const manifest = fetch('voice/lines.json?v=7').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
   // lip-sync tracks made offline from each clip (30 fps of aa/ih/ou/ee/oh mouth shapes, digits 0-9)
   let visemes = null;
-  fetch('voice/visemes.json?v=5').then((r) => r.json()).then((v) => { visemes = v; }).catch(() => {});
+  const visemesP = fetch('voice/visemes.json?v=5').then((r) => r.json()).then((v) => { visemes = v; }).catch(() => {});
+  const manifestReady = Promise.all([manifest, visemesP]).then(() => {});
   function visemeAt(id, sec) {
     const tr = visemes && visemes.clips[id]; if (!tr) return null;
     const i = Math.floor(sec * visemes.fps) * 5; if (i < 0 || i + 5 > tr.length) return null;
@@ -261,7 +262,11 @@
   }
   const clipFor = (text) => clipIds && clipIds[norm(text)];
   function fetchClip(id) {
-    if (!clipData.has(id)) clipData.set(id, fetch(`voice/${id}.mp3?v=2`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }));
+    if (!clipData.has(id)) {
+      const p = fetch(`voice/${id}.mp3?v=2`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); });
+      clipData.set(id, p);
+      p.then(() => clipHave.add(id), () => clipData.delete(id)); // a failed fetch may be tried again later
+    }
     return clipData.get(id);
   }
   function decodeClip(id) {
@@ -271,13 +276,28 @@
     }
     return clipBuf.get(id);
   }
-  let prefetched = false;
-  function prefetchClips() { // ~0.9 MB, one at a time so it never competes with the page
-    if (prefetched) return; prefetched = true;
-    if (!clipIds) { manifest.then(() => { prefetched = false; prefetchClips(); }); return; }
-    const ids = [...new Set(Object.values(clipIds))];
-    const next = () => { const id = ids.shift(); if (id) fetchClip(id).catch(() => {}).then(() => setTimeout(next, 30)); };
-    next();
+  const hasClip = (text) => { const id = clipFor(text); return !!id && clipHave.has(id); };
+  // the starter pack: up to 3 clips at once; resolves when every one has arrived or failed
+  let preloaded = Promise.resolve();
+  function preload(texts, onProgress) {
+    preloaded = manifest.then(() => new Promise((done) => {
+      const ids = [...new Set(texts.map(clipFor).filter(Boolean))], total = ids.length;
+      let n = 0, i = 0;
+      if (!total) { done(); return; }
+      const one = () => { if (i >= total) return; fetchClip(ids[i++]).catch(() => {}).then(() => { n++; onProgress && onProgress(n, total); if (n === total) done(); else one(); }); };
+      for (let k = 0; k < 3; k++) one();
+    }));
+    return preloaded;
+  }
+  // everything else, one at a time in the order given (story order), after the starter pack
+  let queue = [], running = false;
+  function prefetch(texts) {
+    preloaded.then(() => manifest).then(() => {
+      queue = [...new Set(texts.map(clipFor).filter(Boolean))].filter((id) => !clipHave.has(id));
+      if (running) return; running = true;
+      const next = () => { const id = queue.shift(); if (!id) { running = false; return; } (clipHave.has(id) ? Promise.resolve() : fetchClip(id)).catch(() => {}).then(() => setTimeout(next, 30)); };
+      next();
+    });
   }
 
   let voiceSrc = null, voiceGain = null, analyser = null, levelBuf = null, levelRaf = 0, playToken = 0;
@@ -292,7 +312,10 @@
   // plays a clip; returns false if there is none (or no audio at all)
   function playClip(text, onEnd, { gain = 1, soft = false } = {}) {
     const id = clipFor(text);
-    if (!id || !ensure() || ctx.state === 'closed') return false;
+    if (!id) return false;
+    // not downloaded yet: fetch it now for next time; this time she says it silently (never late)
+    if (!clipHave.has(id)) { fetchClip(id).catch(() => {}); return false; }
+    if (!ensure() || ctx.state === 'closed') return false;
     if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) { /* optional */ } }
     if (!analyser) {
       voiceGain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 512;
@@ -326,10 +349,10 @@
     return true;
   }
 
+  // Returns true if it will be voiced; false (muted, clip not in yet) → the caller moves her lips silently
   function speak(text) {
-    if (muted) return;
-    const token = playToken;
-    manifest.then(() => { if (!muted && token === playToken) playClip(text); }); // the line list may still be loading
+    if (muted || !clipIds) return false;
+    return playClip(text);
   }
   // one of Nova's lines (mind.js): only if audio is already unlocked, never over other speech.
   // Returns true if it is voiced; onEnd fires when the clip has finished (or was cut). soft: quieter, music not ducked.
@@ -360,7 +383,6 @@
   let mediaEl = null;
   function unlock() {
     if (!ensure()) return;
-    prefetchClips();
     if (ctx.state !== 'running') {
       try { ctx.resume(); } catch (e) { /* optional */ }
       // classic iOS unlock: start a silent buffer inside the gesture
@@ -392,6 +414,7 @@
 
   window.NeonAudio = {
     unlock, tone, boom, fail, fanfare, powerUp, crackle, chime, music, speak, line,
+    hasClip, preload, prefetch, manifestReady,
     context: ensure, // the AudioContext (senses.js reads the microphone through it)
     get speaking() { return !!voiceSrc; },
     set onSpeech(fn) { hooks.speech = fn; },
