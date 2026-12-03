@@ -46,16 +46,21 @@ export function createPose({ hold = { flat: 6000, faceDown: 5000, upsideDown: 15
 }
 
 // pointer gestures on her: taps by region, a gentle pat on her hair, tap spam, a long press
-export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, spamMs = 2000, longMs = 700, slop = 12 } = {}) {
+// Taps on the same spot in quick succession keep their first region: she moves when you touch her.
+export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, spamMs = 2000, longMs = 700, slop = 12, sameSpot = 40, sameMs = 800 } = {}) {
   const downs = new Map();
-  let taps = [], pats = [];
+  let taps = [], pats = [], prev = null;
   return {
-    down(id, x, y, t, region) { downs.set(id, { x, y, t, region, moved: false }); return []; },
+    down(id, x, y, t, region) {
+      if (prev && t - prev.t < sameMs && Math.hypot(x - prev.x, y - prev.y) < sameSpot) region = prev.region;
+      downs.set(id, { x, y, t, region, moved: false }); return [];
+    },
     move(id, x, y) { const d = downs.get(id); if (d && Math.hypot(x - d.x, y - d.y) > slop) d.moved = true; },
     up(id, t) {
       const d = downs.get(id); downs.delete(id);
       if (!d || d.moved) return [];
       const dur = t - d.t;
+      prev = { x: d.x, y: d.y, t, region: d.region };
       if (dur >= longMs) return [{ type: 'longPress', region: d.region }];
       taps = taps.filter((x) => t - x < spamMs); taps.push(t);
       if (taps.length >= spamN) { taps = []; pats = []; return [{ type: 'spam' }]; }

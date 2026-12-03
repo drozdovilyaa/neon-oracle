@@ -134,3 +134,11 @@ test('visibility: hidden ≥ 10 s → left then returned', () => {
   assert.equal(got[2].ms, 11000);
   delete globalThis.window; delete globalThis.document;
 });
+
+test('taps: repeated taps on the same spot keep the first region (she moves while you pat her)', () => {
+  const taps = createTaps(), out = [];
+  [['hair', 0], ['eyes', 300], ['eyes', 600], ['forehead', 900]].forEach(([region, t]) => { taps.down(1, 100, 100, t, region); out.push(...taps.up(1, t + 80)); });
+  assert.deepEqual(out.map((e) => e.type), ['tap:hair', 'tap:hair', 'tap:hair', 'pat']);
+  taps.down(1, 300, 300, 1500, 'cheek');
+  assert.deepEqual(taps.up(1, 1580).map((e) => e.type), ['tap:cheek'], 'a different spot gets its own region');
+});

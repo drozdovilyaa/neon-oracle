@@ -3,6 +3,9 @@
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
 import { Nova } from './nova.js?v=1796296615';
+import { createMind } from './mind.js?v=1796296615';
+import * as story from './story.js?v=1796296615';
+import { startSenses, createTaps } from './senses.js?v=1796296615';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -895,6 +898,8 @@ import { Nova } from './nova.js?v=1796296615';
     scene.draw(dt, t);
     drawOverlay(dt);
     idleLife(dt);
+    mind.setMode(mindMode());
+    mind.tick(dt);
     Nova.update(dt, t);
   }
 
@@ -977,7 +982,16 @@ import { Nova } from './nova.js?v=1796296615';
     act: (name, data) => { if (name === 'crackle') Audio.crackle(); Nova.act(name, data); },
   };
   if (tracing) window.__actor = actor;
-  Audio.onSpeech = (on) => Nova.talk(on);
+
+  // her mind decides when she speaks, feels or acts; her senses tell it what you do
+  const mind = createMind({ actor, story, now: () => performance.now() });
+  const mindMode = () => {
+    const st = app.dataset.state;
+    return st === 'idle' ? (app.classList.contains('dreaming') ? 'dream' : 'idle') : st === 'result' ? 'result' : 'busy';
+  };
+  const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode, audioContext: () => Audio.context() });
+  if (tracing) { window.__mind = mind; window.__senses = senses; }
+  Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
 
@@ -1131,6 +1145,7 @@ import { Nova } from './nova.js?v=1796296615';
       ? { w: e.width || 0, h: e.height || 0, pressures: [e.pressure || 0], type: e.pointerType || 'mouse', x0: e.clientX, y0: e.clientY, tremor: 0, id: e.pointerId }
       : { w: 0, h: 0, pressures: [0], type: 'keyboard', x0: 0, y0: 0, tremor: 0, id: -1 };
     hint.classList.remove('error');
+    if (lineDone) { endLine(); Audio.stopVoice(); } // the scan has her full attention
     Nova.setMode('scan');
     setState('scanning');
     log.textContent = '';
@@ -1185,8 +1200,10 @@ import { Nova } from './nova.js?v=1796296615';
     }, 1800);
   }
 
+  let scans = 0; // readings this visit
   async function completeScan() {
     const my = ++run;
+    scans++;
     setState('decrypting');
     buzz([30, 60, 120]);
     beep(880, 0.12, 'triangle', 0.05);
@@ -1299,6 +1316,7 @@ import { Nova } from './nova.js?v=1796296615';
     log.textContent = '';
     hint.classList.remove('error');
     hint.textContent = HINT_IDLE;
+    if (scans >= 2) setTimeout(() => mind.event({ type: 'rescan' }), 900); // back for yet another future
   }
 
   /* ------------------------------------------------------------------ */
@@ -1317,11 +1335,29 @@ import { Nova } from './nova.js?v=1796296615';
   pad.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-  // Dreaming: a swipe (or a tap) wakes the oracle. Sound can only be unlocked when the finger
+  // Touching Nova herself (her face, hair, body) is an interaction for her mind — it never wakes the scanner.
+  const taps = createTaps(), onNova = new Set();
+  window.addEventListener('pointerdown', (e) => {
+    const st = app.dataset.state;
+    const region = st === 'idle' && !e.target.closest('#pad, button') ? Nova.regionAt(e.clientX, e.clientY) : null;
+    if (region) { onNova.add(e.pointerId); taps.down(e.pointerId, e.clientX, e.clientY, performance.now(), region); }
+    else mind.event({ type: 'input' });
+  }, { capture: true });
+  window.addEventListener('pointermove', (e) => { if (onNova.has(e.pointerId)) taps.move(e.pointerId, e.clientX, e.clientY); }, { capture: true });
+  const tapUp = (e) => {
+    if (!onNova.delete(e.pointerId)) return;
+    idleT = 0;
+    for (const ev of taps.up(e.pointerId, performance.now())) mind.event(ev);
+  };
+  window.addEventListener('pointerup', tapUp, { capture: true });
+  window.addEventListener('pointercancel', tapUp, { capture: true });
+
+  // Dreaming: a swipe (or a tap) elsewhere wakes the oracle. Sound can only be unlocked when the finger
   // lifts, so the greeting is spoken at the end of the waking gesture.
   let lastMove = null, swipe = null, greeted = false;
   window.addEventListener('pointerdown', (e) => {
     idleT = 0;
+    if (onNova.has(e.pointerId)) return;
     if (app.classList.contains('dreaming')) {
       swipe = { id: e.pointerId, x0: e.clientX, y0: e.clientY, woke: false, trail: [{ x: e.clientX, y: e.clientY, t: performance.now() }] };
       swipeTrail(swipe);
@@ -1334,7 +1370,7 @@ import { Nova } from './nova.js?v=1796296615';
     if (!s.woke && Math.hypot(e.clientX - s.x0, e.clientY - s.y0) < 12) { wake(e.clientX, e.clientY); s.woke = true; } // tap fallback
     if (s.woke) greet();
   }, { capture: true });
-  window.addEventListener('keydown', () => { if (app.classList.contains('dreaming')) { wake(); greet(); } else idleT = 0; }, { capture: true });
+  window.addEventListener('keydown', () => { mind.event({ type: 'input' }); if (app.classList.contains('dreaming')) { wake(); greet(); } else idleT = 0; }, { capture: true });
   function greet() {
     Audio.unlock();
     if (greeted) return;
@@ -1342,6 +1378,7 @@ import { Nova } from './nova.js?v=1796296615';
     Audio.powerUp();
     Audio.speak("Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future.");
     requestTilt();
+    senses.enableMotion(); // inside the gesture: iOS asks for motion permission here
   }
   window.addEventListener('pointermove', (e) => {
     if (swipe && e.pointerId === swipe.id) {
