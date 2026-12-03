@@ -5,7 +5,8 @@
 > - **3D avatar**: a VRM model rendered with three.js + three-vrm and restyled at runtime: black bob with a blue sheen, light-blue eyes, cyber earpieces, a forehead chip and a choker. She fades in once the model has loaded (`CONNECTING…` until then). She renders at ~30 fps to keep phones cool.
 > - **Emotions** (`nova/face.js`): a face rig mixes the model's brow, eye and mouth shapes into 16 expressions (smile, joy ^^, giggle, excited, surprised, shock, pout, smug, shy, love, thinking, sleepy, yawn, humming, fang grin, glassy hypnotic stare), each with body language (nods, bounces, shy looks down, sulky looks away) and anime signs drawn in code: ! ? ♥ ✦ ♪ anger mark, z, plus cheek blush.
 > - **Feels like a call**: she breathes, makes small head movements, blinks (sometimes twice) and keeps eye contact while you tilt the phone; her hair swings with physics.
-> - **Idle**: while dreaming she glances around, tilts her head, winks, leans in, hums with her eyes half closed, and whispers out loud. Swipe to wake her: she startles, then smiles and nods. After 5 s without action she goes back to dreaming.
+> - **A mind of her own** (`mind.js`): she is quiet by default. Now and then she glances around or tilts her head; rarely she says something, and after a long quiet spell she may tell a short story about a future she saw. Her mood (affection, annoyance) shapes her resting face and fades back over a few minutes. Swipe to wake her: she startles, then smiles. After 5 s without action she goes back to dreaming.
+> - **She reacts to you** (`senses.js`, words in `story.js`): tap her hair, forehead chip, cheek, nose, eyes, mouth or earpiece; pat her head; hold a finger on her; spam taps (she sulks and ignores you for a while); shake the phone (dizzy, then angry); turn it upside down, lay it flat (she looks up at you), put it face down, pick it up again; leave the app and come back. Repeating something escalates her reaction. The microphone and camera reactions (talking to her, covering the lens, waving) are built and can be switched on from the debug panel; she asks for them herself in the next stage.
 > - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, then leans in for the trance: "look into my eyes", wide-open unblinking stare, irises glowing with the spiral.
 > - **Prediction**: her hair and eyes glow in the prediction's colour and she takes its mood (a wink for luck, a pulsing smile for health, humming for creativity…), then reads the prophecy aloud.
 > - **Voice**: every line is a pre-generated neural-voice clip (`voice/`); her mouth follows a lip-sync track made from each clip (a/i/u/e/o mouth shapes, 30 per second).
@@ -53,9 +54,17 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `nova.js`: Nova, the 3D oracle (behaviour, expressions, lip-sync, moods); exports the `Nova` API that `app.js` drives
 - `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), the face rig and emotions (`face.js`), vendored three.js + three-vrm, and `CREDITS.md`
 - `tools/visemes.py`: regenerates `voice/visemes.json` from the clips (`python3 tools/visemes.py voice`; needs ffmpeg and numpy)
+- `mind.js`: Nova's director — when she speaks, feels and acts (pacing, escalation, mood); pure logic, unit-tested
+- `senses.js`: motion, phone pose, leaving the app, taps on her, microphone and camera → events for the mind
+- `story.js`: everything she says and how she reacts, as data
+- `debug.js`: the `?debug=1` panel
+- `tools/voice/`: renders voice clips for new lines (see its README)
 - `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks)
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
+
+Tests: `npm test` (unit tests: mind, senses, story, voice coverage) and the browser tests in `tests/e2e/`
+(`node tests/e2e/stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`; Playwright + Chromium).
 
 ### URL switches
 
@@ -64,6 +73,7 @@ Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 | `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock` |
 | `?legendary=1` | force the next reading to be legendary |
 | `?idle=<seconds>` | how long without action before Nova goes back to dreaming (default 5) |
+| `?debug=1` | panel with her mind state and live sensor values, buttons to fire any reaction, and switches for motion and mic + camera |
 
 ### Device notes
 

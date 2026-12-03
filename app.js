@@ -2,10 +2,10 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796296615';
-import { createMind } from './mind.js?v=1796296615';
-import * as story from './story.js?v=1796296615';
-import { startSenses, createTaps } from './senses.js?v=1796296615';
+import { Nova } from './nova.js?v=1796310033';
+import { createMind } from './mind.js?v=1796310033';
+import * as story from './story.js?v=1796310033';
+import { startSenses, createTaps } from './senses.js?v=1796310033';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -991,7 +991,7 @@ import { startSenses, createTaps } from './senses.js?v=1796296615';
   };
   const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode, audioContext: () => Audio.context() });
   if (tracing) { window.__mind = mind; window.__senses = senses; }
-  if (params.get('debug') === '1') import('./debug.js?v=1796296615').then((m) => m.startDebug({ mind, senses }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796310033').then((m) => m.startDebug({ mind, senses }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
