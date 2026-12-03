@@ -1,45 +1,75 @@
 // Nova — the oracle, a 3D anime girl "on a video call" (VRM avatar rendered with three.js + three-vrm).
 // app.js drives her through the exported Nova API. Calls made before the model has loaded only set state;
 // she appears (fading in) once it is ready.
+// Emotions: every moment has a base face (from the stage of the ritual or the prediction) and short
+// "feelings" on top (Nova.feel), each with a face recipe (nova/face.js), body language and anime signs.
 // Model: VRM1_Constraint_Twist_Sample by pixiv Inc. (VRM Public License 1.0), restyled at runtime by nova/style.js.
 // Libraries: three.js (MIT), @pixiv/three-vrm (MIT). See nova/CREDITS.md.
 import * as THREE from 'three';
 import { GLTFLoader } from './nova/vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './nova/vendor/three-vrm.module.min.js';
-import { styleNova } from './nova/style.js?v=3';
-
-/* ---------------- moods ---------------- */
-// per-prediction mood + glow colour (hair rim/sheen and iris tint)
-const LOOKS = {
-  wealth: { happy: 0.8, c: '#ffd84a', i: '#ffb300' },
-  love: { happy: 0.9, roll: 0.12, c: '#ff4f8b', i: '#ff6aa8' },
-  travel: { happy: 0.7, yaw: 0.12, c: '#ff9a4d', i: '#ff7a4d' },
-  career: { happy: 0.35, yaw: -0.18, c: '#5ab0ff', i: '#5a9bff' },
-  health: { happy: 0.6, happyPulse: true, c: '#3df0a0', i: '#3dd890' },
-  knowledge: { relaxed: 0.4, pitch: 0.1, c: '#6ad8ff', i: '#6ac8ff' },
-  luck: { happy: 0.85, wink: true, c: '#c2ff4a', i: '#9ae03a' },
-  network: { happy: 0.6, roll: -0.1, c: '#4af2ff', i: '#4ad8ff' },
-  change: { surprised: 0.5, c: '#d8c8ff', i: '#c94bff' },
-  creativity: { relaxed: 0.5, sing: true, c: '#ff4fd8', i: '#ff6ae0' },
-  legendary: { happy: 0.85, c: '#ffe066', i: '#ffc400' },
-};
-const WHISPERS = ['HEY… ARE YOU THERE?', 'I CAN SEE YOUR FUTURE', 'SWIPE, IF YOU DARE', "I'VE BEEN WAITING FOR YOU", 'COME CLOSER', "DON'T BE SHY", 'I KNOW WHAT YOU WANT TO ASK'];
+import { styleNova } from './nova/style.js?v=4';
+import { createFace, FACES } from './nova/face.js?v=1796295823';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const ease = (c, t, dt, tau) => c + (t - c) * (1 - Math.exp(-dt / tau));
 const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 const now = () => performance.now();
 
+/* ---------------- feelings: face + body language + signs ---------------- */
+// body: roll/yaw/pitch (head pose), look [x, y] (eyes off-camera), nod, shake (head "no"), bounce, lean
+const FEEL = {
+  smile: { face: 'smile' },
+  joy: { face: 'joy', body: { nod: -0.6, bounce: 1 }, sign: 'sparkle' },
+  giggle: { face: 'giggle', body: { roll: 0.1, bounce: 1.4 }, sign: 'note' },
+  excited: { face: 'excited', body: { lean: 0.6, bounce: 1 }, sign: 'sparkle' },
+  surprised: { face: 'surprised', body: { nod: -1, pitch: -0.06 }, sign: '!' },
+  shock: { face: 'shock', body: { nod: -1.2, pitch: -0.1 }, sign: '!' },
+  sad: { face: 'sad', body: { pitch: 0.12, roll: -0.06 }, sign: 'sweat' },
+  pout: { face: 'pout', body: { yaw: 0.3, roll: 0.1, look: [0.6, 0.05] }, sign: 'vein' },
+  angry: { face: 'angry', body: { shake: 1, pitch: 0.05 }, sign: 'vein' },
+  smug: { face: 'smug', body: { roll: -0.1, pitch: -0.05 } },
+  shy: { face: 'shy', body: { pitch: 0.16, roll: 0.12, yaw: -0.12, look: [-0.35, -0.4] }, sign: 'heart' },
+  love: { face: 'love', body: { roll: 0.12, bounce: 0.6 }, sign: 'heart' },
+  thinking: { face: 'thinking', body: { roll: 0.14, yaw: 0.1, look: [0.45, 0.5] }, sign: '?' },
+  realize: { face: 'surprised', body: { nod: -0.8 }, sign: '!' },
+  sleepy: { face: 'sleepy', body: { pitch: 0.12, roll: 0.15 }, sign: 'z' },
+  yawn: { face: 'yawn', body: { pitch: -0.12, roll: -0.06 }, sign: 'z' },
+  hum: { face: 'hum', body: { sway: 1 }, sign: 'note' },
+  fang: { face: 'fang', body: { roll: -0.08, bounce: 0.6 } },
+  nervous: { face: 'smile', body: { roll: -0.08 }, sign: 'sweat' },
+};
+
+// per-prediction mood: base face, a feeling that recurs, glow colour (hair rim/sheen) and iris tint
+const LOOKS = {
+  wealth: { face: 'smug', feel: 'fang', sign: 'sparkle', c: '#ffd84a', i: '#ffb300' },
+  love: { face: 'love', feel: 'shy', sign: 'heart', c: '#ff4f8b', i: '#ff6aa8' },
+  travel: { face: 'excited', feel: 'joy', sign: 'sparkle', c: '#ff9a4d', i: '#ff7a4d' },
+  career: { face: 'smug', feel: 'smug', wink: true, c: '#5ab0ff', i: '#5a9bff' },
+  health: { face: 'smile', feel: 'giggle', sign: 'note', c: '#3df0a0', i: '#3dd890' },
+  knowledge: { face: 'thinking', feel: 'realize', first: 'thinking', c: '#6ad8ff', i: '#6ac8ff' },
+  luck: { face: 'excited', feel: 'fang', wink: true, sign: 'sparkle', c: '#c2ff4a', i: '#9ae03a' },
+  network: { face: 'smile', feel: 'love', sign: 'heart', c: '#4af2ff', i: '#4ad8ff' },
+  change: { face: 'surprised', feel: 'excited', first: 'shock', c: '#d8c8ff', i: '#c94bff' },
+  creativity: { face: 'hum', feel: 'hum', sign: 'note', c: '#ff4fd8', i: '#ff6ae0' },
+  legendary: { face: 'joy', feel: 'love', sign: 'sparkle', c: '#ffe066', i: '#ffc400' },
+};
+const WHISPERS = ['HEY… ARE YOU THERE?', 'I CAN SEE YOUR FUTURE', 'SWIPE, IF YOU DARE', "I'VE BEEN WAITING FOR YOU", 'COME CLOSER', "DON'T BE SHY", 'I KNOW WHAT YOU WANT TO ASK'];
+
 /* ---------------- state (valid before the model has loaded) ---------------- */
 let root = null, onWhisper = () => {};
-let mode = 'dream', look = null;
-const S = { yaw: 0, pitch: 0, roll: 0, nod: 0, tiltX: 0, tiltY: 0, zoom: 0, eyeClose: 0, lean: 0 };
-const T = { yaw: 0, pitch: 0, roll: 0, tiltX: 0, tiltY: 0, zoom: 0, eyeClose: 0, lean: 0 };
-const ex = { happy: 0, surprised: 0, relaxed: 0 }, exT = { happy: 0.3, surprised: 0, relaxed: 0 };
+let mode = 'dream', look = null, dreamSince = now();
+const S = { yaw: 0, pitch: 0, roll: 0, nod: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0, shake: 0, bounce: 0, sway: 0, brow: 0 };
+const T = { yaw: 0, pitch: 0, roll: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0 };
+let baseFace = 'smile', baseAmt = 0.6, feeling = null, feelUntil = 0, feelBody = null;
+const faceW = {}; let blushW = 0;
 let gaze = null, glance = null, glanceUntil = 0, scanP = 0, glow = 0, glowT = 0;
 let talking = false, voiceLvl = -1, level = 0, talkPulse = 0, sayUntil = 0;
 let shapes = null; const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, syl = { t: 0, open: false, k: 'aa', v: 0 };
-let blinkT = -1, nextBlink = 1800, winkUntil = 0, beh = null, behT = 0, behDur = 0;
+let blinkT = -1, nextBlink = 1800, winkUntil = 0, beh = null, behT = 0, behDur = 0, nextLookFeel = 0, face = null;
+const pendingSigns = [];
+const sign = (k) => { if (!k) return; if (face) face.emote(k); else pendingSigns.push(k); };
+
 // whispers: one gate for everything, well spaced, never the same line twice in a row
 let whisperOK = now() + 4000, lastWhisper = '';
 function tryWhisper(lines) {
@@ -52,7 +82,19 @@ function tryWhisper(lines) {
 const timers = [];
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 const clearLater = () => { timers.forEach(clearTimeout); timers.length = 0; };
-const setEx = (o) => { for (const k in exT) exT[k] = 0; Object.assign(exT, o); };
+
+// a feeling for a while: face + body language + its sign
+function feel(name, ms = 2200, withSign = true) {
+  const F = FEEL[name]; if (!F) return;
+  feeling = F.face; feelUntil = now() + ms; feelBody = F.body || {};
+  const b = feelBody;
+  if (b.nod) S.nod = b.nod;
+  if (b.shake) S.shake = b.shake;
+  if (b.bounce) S.bounce = b.bounce;
+  if (b.look) { glance = new THREE.Vector3(b.look[0], b.look[1], 0); glanceUntil = now() + ms * 0.8; }
+  if (withSign) sign(F.sign);
+}
+const setBase = (f, amt = 1) => { baseFace = f; baseAmt = amt; };
 
 // glow colours (three.js colours; the defaults match nova/style.js)
 const BASE = { rim: new THREE.Color(0.05, 0.35, 0.6), matcap: new THREE.Color(0.35, 0.5, 0.9), glow: new THREE.Color(0, 0, 0), iris: new THREE.Color(1, 1, 1) };
@@ -60,47 +102,56 @@ const col = {}, colT = {};
 for (const k in BASE) { col[k] = BASE[k].clone(); colT[k] = BASE[k].clone(); }
 
 function moodFor(m) {
-  clearLater(); T.yaw = T.pitch = T.roll = T.zoom = T.eyeClose = T.lean = 0; gaze = null;
-  if (m === 'dream') { setEx({ happy: 0.3 }); whisperOK = now() + 4000; beh = null; }
-  if (m === 'awake') setEx({ happy: 0.45 });
-  if (m === 'scan') { setEx({ relaxed: 0.2 }); T.pitch = 0.22; }
-  if (m === 'absorb') { setEx({ surprised: 0.85 }); T.pitch = -0.1; T.zoom = 0.15; }
-  // "look into my eyes": wide-open, unblinking stare, leaning in, irises glowing with the spiral
-  if (m === 'trance') { setEx({ surprised: 0.12, happy: 0.1 }); T.pitch = -0.03; T.zoom = 0.3; colT.iris.set('#7ff6ff'); colT.rim.set('#ff4fd8'); glowT = 0.6; }
+  clearLater(); T.yaw = T.pitch = T.roll = T.zoom = T.lean = 0; gaze = null; feeling = null; feelBody = null;
+  if (m === 'dream') { setBase('smile', 0.55); whisperOK = now() + 4000; beh = null; dreamSince = now(); }
+  if (m === 'awake') setBase('smile', 0.85);
+  if (m === 'scan') { setBase('focused'); T.pitch = 0.22; }
+  if (m === 'absorb') { setBase('shock'); feel('shock', 1200); T.pitch = -0.1; T.zoom = 0.15; }
+  // "look into my eyes": glassy, unblinking stare, leaning in, irises glowing with the spiral
+  if (m === 'trance') { setBase('hypno'); T.pitch = -0.03; T.zoom = 0.3; colT.iris.set('#7ff6ff'); colT.rim.set('#ff4fd8'); glowT = 0.6; }
   else if (m !== 'result') { colT.iris.copy(BASE.iris); colT.rim.copy(BASE.rim); }
   if (m === 'result') applyLook();
 }
 function applyLook() {
   const L = look && LOOKS[look];
-  if (!L) { setEx({ happy: 0.45 }); for (const k in BASE) colT[k].copy(BASE[k]); return; }
-  setEx({ happy: L.happy || 0, relaxed: L.relaxed || 0, surprised: L.surprised || 0 });
-  T.yaw = L.yaw || 0; T.roll = L.roll || 0; T.pitch = L.pitch || 0;
+  if (!L) { setBase('smile', 0.85); for (const k in BASE) colT[k].copy(BASE[k]); return; }
+  setBase(L.face);
+  feel(L.first || L.feel, 2600);
+  if (L.first) later(2800, () => feel(L.feel, 2400)); // e.g. knowledge: thinking… then "!"
+  nextLookFeel = now() + rand(5000, 7000);
   const c = new THREE.Color(L.c), white = new THREE.Color(1, 1, 1);
   colT.rim.copy(c); colT.matcap.copy(c).lerp(white, 0.25); colT.glow.copy(c).multiplyScalar(0.22); colT.iris.set(L.i).lerp(white, 0.35);
 }
 
-// idle behaviours while she waits on the "call"
+// idle behaviours while she waits on the "call"; the longer you ignore her, the more she sulks or dozes
 const BEH = {
   glance: { w: 2, dur: [2600, 4000], start() { glance = new THREE.Vector3(pick([-1, 1]) * rand(0.4, 0.7), rand(-0.1, 0.25), 0); glanceUntil = now() + 1300; T.yaw = glance.x * 0.25; } },
-  tilt: { w: 1.5, dur: [3200, 4800], start() { T.roll = pick([-1, 1]) * rand(0.08, 0.16); setEx({ happy: 0.45 }); } },
-  wink: { w: 0.8, dur: [2600, 3400], start() { winkUntil = now() + 380; setEx({ happy: 0.9 }); T.roll = -0.08; tryWhisper(['I SEE YOU', 'HI THERE', 'PSST… OVER HERE']); } },
-  curious: { w: 1, dur: [3200, 4400], start() { const s = pick([-1, 1]); T.roll = s * 0.18; T.yaw = -s * 0.1; setEx({ surprised: 0.25, happy: 0.2 }); tryWhisper(['COME CLOSER', 'WHO ARE YOU?', "DON'T BE SHY"]); } },
-  peek: { w: 0.8, dur: [3400, 4600], start() { T.zoom = 0.28; T.lean = 1; T.pitch = 0.06; setEx({ happy: 0.6 }); tryWhisper(['HEY… ARE YOU THERE?', 'SWIPE, IF YOU DARE', "I'VE BEEN WAITING FOR YOU"]); }, end() { T.zoom = 0; T.lean = 0; T.pitch = 0; } },
-  hello: { w: 0.7, dur: [3000, 3800], start() { setEx({ happy: 0.95 }); S.nod = -0.8; tryWhisper(['HELLO? CAN YOU HEAR ME?', 'HI! OVER HERE!']); } },
-  hum: { w: 1, dur: [4500, 6500], start() { setEx({ relaxed: 0.7 }); T.eyeClose = 0.5; }, end() { T.eyeClose = 0; } },
-  rest: { w: 2.5, dur: [3000, 5000], start() { setEx({ happy: 0.3 }); } },
+  tilt: { w: 1.4, dur: [3200, 4800], start() { T.roll = pick([-1, 1]) * rand(0.08, 0.16); feel('smile', 2500); } },
+  wink: { w: 0.8, dur: [2600, 3400], start() { winkUntil = now() + 380; feel('smug', 1800); tryWhisper(['I SEE YOU', 'HI THERE', 'PSST… OVER HERE']); } },
+  curious: { w: 1, dur: [3200, 4400], start() { feel('thinking', 2600); tryWhisper(['WHO ARE YOU?', 'I KNOW WHAT YOU WANT TO ASK']); } },
+  peek: { w: 0.8, dur: [3400, 4600], start() { T.zoom = 0.28; T.lean = 1; T.pitch = 0.06; feel('excited', 2400); tryWhisper(['HEY… ARE YOU THERE?', 'SWIPE, IF YOU DARE', 'COME CLOSER']); }, end() { T.zoom = 0; T.lean = 0; T.pitch = 0; } },
+  hello: { w: 0.7, dur: [3000, 3800], start() { feel('joy', 2000); tryWhisper(['HELLO? CAN YOU HEAR ME?', 'HI! OVER HERE!']); } },
+  giggle: { w: 0.7, dur: [2600, 3400], start() { feel('giggle', 1800); } },
+  shy: { w: 0.6, dur: [3000, 4000], start() { feel('shy', 2600); tryWhisper(["DON'T BE SHY", "I'VE BEEN WAITING FOR YOU"]); } },
+  hum: { w: 1, dur: [4500, 6500], start() { feel('hum', 4200); } },
+  fang: { w: 0.5, dur: [2400, 3200], start() { feel('fang', 1800); } },
+  pout: { w: 0, bored: 1.2, dur: [3200, 4200], start() { feel('pout', 3000); } }, // ignored for a while
+  sleepy: { w: 0, bored: 1, dur: [4000, 5500], start() { feel(pick(['sleepy', 'yawn']), 3500); } },
+  rest: { w: 2.5, dur: [3000, 5000], start() {} },
 };
 function nextBehaviour() {
   if (beh && BEH[beh].end) BEH[beh].end();
   T.yaw = T.roll = 0;
-  const keys = Object.keys(BEH).filter((k) => k !== beh), tot = keys.reduce((s, k) => s + BEH[k].w, 0);
-  let r = Math.random() * tot; beh = keys.find((k) => (r -= BEH[k].w) < 0) || 'rest';
+  const bored = Math.min(1, Math.max(0, (now() - dreamSince - 25000) / 30000)); // after ~25 s nobody came
+  const wOf = (k) => BEH[k].w + (BEH[k].bored || 0) * bored;
+  const keys = Object.keys(BEH).filter((k) => k !== beh && wOf(k) > 0), tot = keys.reduce((s, k) => s + wOf(k), 0);
+  let r = Math.random() * tot; beh = keys.find((k) => (r -= wOf(k)) < 0) || 'rest';
   behT = 0; behDur = rand(...BEH[beh].dur); BEH[beh].start();
 }
 
 /* ---------------- 3D scene ---------------- */
 let renderer = null, canvas = null, scene = null, camera = null, vrm = null, styled = null;
-let headY = 1.4, hairTop = 1.6, lookTarget = null, hairMats = [], irisMats = [], W = 0, H = 0;
+let headY = 1.4, hairTop = 1.6, hipsY = 0, lookTarget = null, hairMats = [], irisMats = [], W = 0, H = 0;
 
 function resize() {
   const w = root.offsetWidth, h = root.offsetHeight; if (!w || !h || (w === W && h === H)) return;
@@ -130,6 +181,9 @@ async function load() {
   bone('leftUpperArm').rotation.z = -1.2; bone('rightUpperArm').rotation.z = 1.2; // arms down from the T-pose
   bone('leftLowerArm').rotation.z = -0.15; bone('rightLowerArm').rotation.z = 0.15;
   styled = styleNova(v);
+  hipsY = bone('hips').position.y;
+  face = createFace(v, styled.head);
+  pendingSigns.splice(0).forEach((k) => face.emote(k));
   v.update(0);
   headY = v.humanoid.getRawBoneNode('head').getWorldPosition(new THREE.Vector3()).y + 0.06;
   lookTarget = new THREE.Object3D(); scene.add(lookTarget); v.lookAt.target = lookTarget;
@@ -160,6 +214,9 @@ function update(dt, t) {
   if (mode === 'dream') {
     behT += dt; if (!beh || behT > behDur) nextBehaviour();
     if (now() > whisperOK && Math.random() < dt / 4000) tryWhisper(WHISPERS); // now and then, on her own
+  } else if (mode === 'result' && look && now() > nextLookFeel && !talking) {
+    const L = LOOKS[look]; nextLookFeel = now() + rand(5500, 8000);
+    if (Math.random() < 0.6) feel(L.feel, 2200); else sign(L.sign);
   }
   if (!vrm || !canvas.parentNode) return;
   acc += dt;
@@ -170,23 +227,22 @@ function update(dt, t) {
 function render(dt, t) {
   acc = 0;
   resize();
-  if (mode === 'dream' && beh === 'hum') T.roll = Math.sin(t * 0.0021) * 0.08;
-  else if (mode === 'scan') { exT.surprised = scanP * 0.45; T.pitch = 0.22 + Math.sin(t * 0.003) * 0.03; }
+  const nowT = now(), feelOn = feeling && nowT < feelUntil, body = feelOn ? feelBody : null;
+  if (feeling && !feelOn) { feeling = null; feelBody = null; }
+  if (mode === 'scan') T.pitch = 0.22 + Math.sin(t * 0.003) * 0.03;
   else if (mode === 'trance') { T.roll = Math.sin(t * 0.0009) * 0.05; glowT = 0.45 + 0.35 * Math.sin(t * 0.004); }
-  else if (mode === 'result' && look) {
-    const L = LOOKS[look];
-    if (L.happyPulse) exT.happy = (t % 5000) < 1400 ? 1 : 0.5;
-    if (L.wink && (t % 4200) > 3800) winkUntil = now() + 200;
-    if (L.sing && !talking) { sayUntil = now() + 100; T.roll = Math.sin(t * 0.0021) * 0.1; }
-  }
+  if (mode === 'result' && look && LOOKS[look].wink && (t % 4200) > 3800) winkUntil = nowT + 200;
 
-  // ease towards targets
-  for (const k of ['yaw', 'pitch', 'roll']) S[k] = ease(S[k], T[k], dt, 380);
+  // ease towards targets (feelings add their pose on top)
+  const bt = (k) => T[k] + ((body && body[k]) || 0);
+  for (const k of ['yaw', 'pitch', 'roll']) S[k] = ease(S[k], bt(k), dt, 300);
   for (const k of ['tiltX', 'tiltY']) S[k] = ease(S[k], T[k], dt, 160);
-  for (const k of ['zoom', 'lean']) S[k] = ease(S[k], T[k], dt, 500);
-  S.eyeClose = ease(S.eyeClose, T.eyeClose, dt, 250);
-  S.nod = ease(S.nod, 0, dt, 280);
-  for (const k in ex) ex[k] = ease(ex[k], exT[k], dt, 170);
+  S.zoom = ease(S.zoom, T.zoom, dt, 500);
+  S.lean = ease(S.lean, bt('lean'), dt, 400);
+  S.sway = ease(S.sway, body && body.sway ? 1 : 0, dt, 600);
+  S.nod = ease(S.nod, 0, dt, 260);
+  S.shake = Math.max(0, S.shake - dt / 900); S.bounce = Math.max(0, S.bounce - dt / 1100);
+  S.brow = Math.max(0, S.brow - dt / 500);
   glow = ease(glow, glowT, dt, 300); if (glowT > 0) glowT = Math.max(0, glowT - dt * 0.0006);
   for (const k in col) col[k].lerp(colT[k], 1 - Math.exp(-dt / 400));
 
@@ -200,32 +256,37 @@ function render(dt, t) {
   // eyes: on you, on a point of the screen, glancing away, or down at your finger
   lookTarget.position.copy(camera.position);
   if (mode === 'scan') lookTarget.position.set(camera.position.x * 0.3, headY - 0.9, 0.9);
-  else if (now() < glanceUntil && glance) lookTarget.position.add(glance);
+  else if (nowT < glanceUntil && glance) lookTarget.position.add(glance);
   else if (gaze) lookTarget.position.add(gaze);
 
-  // head, neck, breathing
+  // head, neck, body: breathing, micro motion, plus nods, head shakes, happy bounces and swaying
   const h = vrm.humanoid, bone = (n) => h.getNormalizedBoneNode(n);
   const breath = Math.sin(t * 0.0017);
   const microY = Math.sin(t * 0.00041) * 0.04 + Math.sin(t * 0.00113 + 2) * 0.02, microX = Math.sin(t * 0.00057 + 1) * 0.03;
-  const tx = S.pitch + microX + S.nod * 0.15 - S.tiltY * 0.05, ty = S.yaw + microY + S.tiltX * 0.12;
-  bone('neck').rotation.set(tx * 0.5, ty * 0.5, S.roll * 0.5);
-  bone('head').rotation.set(tx * 0.5, ty * 0.5, S.roll * 0.5);
-  bone('spine').rotation.set(S.lean * 0.08, microY * 0.3, 0);
+  const shake = Math.sin(t * 0.03) * 0.22 * S.shake;
+  const bounce = Math.abs(Math.sin(t * 0.016)) * S.bounce;
+  const sway = Math.sin(t * 0.0032) * S.sway;
+  const tx = S.pitch + microX + S.nod * 0.15 - S.tiltY * 0.05 - bounce * 0.05, ty = S.yaw + microY + S.tiltX * 0.12 + shake;
+  const tz = S.roll + sway * 0.12;
+  bone('neck').rotation.set(tx * 0.5, ty * 0.5, tz * 0.5);
+  bone('head').rotation.set(tx * 0.5, ty * 0.5, tz * 0.5);
+  bone('spine').rotation.set(S.lean * 0.08, microY * 0.3, sway * 0.04);
+  bone('hips').position.y = hipsY + bounce * 0.012;
   bone('chest').rotation.x = breath * 0.015;
-  bone('leftShoulder').rotation.z = breath * 0.02; bone('rightShoulder').rotation.z = -breath * 0.02;
+  bone('leftShoulder').rotation.z = breath * 0.02 + bounce * 0.05; bone('rightShoulder').rotation.z = -breath * 0.02 - bounce * 0.05;
 
-  // blink (sometimes double), wink, half-closed eyes while humming
+  // blink (sometimes double); none while she hypnotises you
   let blink = 0;
-  if (blinkT >= 0) { blinkT += dt; blink = Math.sin(Math.PI * Math.min(1, blinkT / 180)); if (blinkT >= 180) { blinkT = -1; nextBlink = Math.random() < 0.2 ? 150 : rand(2000, 5500); } }
-  else if (mode !== 'trance' && (nextBlink -= dt) <= 0) blinkT = 0; // no blinking while she hypnotises you
-  const wink = now() < winkUntil ? 1 : 0;
+  if (blinkT >= 0) { blinkT += dt; blink = Math.sin(Math.PI * Math.min(1, blinkT / 170)); if (blinkT >= 170) { blinkT = -1; nextBlink = Math.random() < 0.2 ? 150 : rand(2000, 5500); } }
+  else if (mode !== 'trance' && (nextBlink -= dt) <= 0) blinkT = 0;
+  const wink = nowT < winkUntil ? 1 : 0;
 
   // mouth: shapes from the clip's lip-sync track; loudness only if there is no track;
   // otherwise (phone voice / silent whisper) a syllable generator
   talkPulse = Math.max(0, talkPulse - dt * 0.006);
   level = ease(level, Math.max(0, voiceLvl), dt, 40);
   const tgt = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
-  if (talking || now() < sayUntil) {
+  if (talking || nowT < sayUntil) {
     if (voiceLvl >= 0 && shapes) { for (const k in tgt) tgt[k] = Math.min(1, shapes[k] * 1.15); }
     else if (voiceLvl >= 0) { tgt.aa = level * 0.8; tgt.oh = level * 0.3; }
     else {
@@ -238,14 +299,25 @@ function render(dt, t) {
     }
   }
   for (const k in mouth) mouth[k] = ease(mouth[k], tgt[k], dt, tgt[k] > mouth[k] ? 30 : 55); // open fast, close a bit slower
-  const vow = mouth;
-  const em = vrm.expressionManager;
-  for (const k in vow) em.setValue(k, vow[k]);
-  const smileDamp = Math.max(...Object.values(vow)) * 0.6; // a big smile fights with open vowels
-  em.setValue('happy', ex.happy * (1 - smileDamp));
-  em.setValue('surprised', ex.surprised); em.setValue('relaxed', ex.relaxed);
-  em.setValue('blink', clamp(Math.max(blink, S.eyeClose) * (1 - ex.surprised * 0.6), 0, 1));
-  em.setValue('blinkRight', wink);
+  const talkOpen = Math.max(...Object.values(mouth));
+
+  // face: the feeling (or the base face) eased per channel; brows lift on stressed words
+  const recipe = FACES[feelOn ? feeling : baseFace] || {}, amt = feelOn ? 1 : baseAmt;
+  const want = {};
+  for (const c in recipe) if (c !== 'blush') want[c] = recipe[c] * amt;
+  for (const c of new Set([...Object.keys(want), ...Object.keys(faceW)])) faceW[c] = ease(faceW[c] || 0, want[c] || 0, dt, 110);
+  blushW = (recipe.blush || 0) * amt;
+  const out = {};
+  for (const c in faceW) {
+    let w = faceW[c];
+    if (c.startsWith('MTH_') || c.startsWith('HA_')) w *= 1 - talkOpen * 0.75; // speaking wins over the mouth's mood
+    if (c.startsWith('EYE_') && c !== 'EYE_HighlightHide') w *= 1 - blink;
+    out[c] = w;
+  }
+  out.BRW_Surprised = Math.min(1, (out.BRW_Surprised || 0) + S.brow * 0.35);
+  out.EYE_Close = Math.max(out.EYE_Close || 0, blink);
+  out.EYE_Close_R = Math.max(out.EYE_Close_R || 0, wink);
+  out.MTH_A = mouth.aa; out.MTH_I = mouth.ih; out.MTH_U = mouth.ou; out.MTH_E = mouth.ee; out.MTH_O = Math.max(mouth.oh, out.MTH_O || 0);
 
   // glow colours
   for (const m of hairMats) {
@@ -257,6 +329,7 @@ function render(dt, t) {
 
   styled.tick();
   vrm.update(dt / 1000);
+  face.apply(out, blushW, dt); // after vrm.update, which resets expression-bound shapes
   renderer.render(scene, camera);
 }
 
@@ -276,11 +349,14 @@ export const Nova = {
     if (mode === 'dream' && beh && BEH[beh].end) BEH[beh].end();
     beh = null; mode = m; moodFor(m);
   },
-  // woken up: surprised, then a big smile and a nod
+  // a feeling for a while (see FEEL): smile, joy, giggle, excited, surprised, shock, sad, pout, angry,
+  // smug, shy, love, thinking, realize, sleepy, yawn, hum, fang, nervous
+  feel,
+  // woken up: "!" startle, then a giggle
   startle() {
-    clearLater(); setEx({ surprised: 1 }); S.nod = -1; blinkT = -1; nextBlink = 1500;
-    later(450, () => setEx({ happy: 0.95 }));
-    later(1900, () => setEx({ happy: 0.45 }));
+    clearLater(); blinkT = -1; nextBlink = 1500;
+    feel('surprised', 600);
+    later(600, () => feel(pick(['joy', 'giggle', 'excited']), 1700));
   },
   // where she looks: a screen point, or null for eye contact (the head follows a little)
   lookAtScreen(x, y) {
@@ -290,11 +366,15 @@ export const Nova = {
     gaze = new THREE.Vector3(gx * 0.9, -gy * 0.7, 0); T.yaw = gx * 0.3; T.pitch = gy * 0.25;
   },
   setTilt(x, y) { T.tiltX = clamp(x); T.tiltY = clamp(y); },
-  setScanProgress(p) { scanP = p; },
+  setScanProgress(p) {
+    if (mode === 'scan' && scanP < 0.55 && p >= 0.55) feel('excited', 1400, false); // she likes what she reads
+    if (mode === 'scan' && scanP < 0.98 && p >= 0.98) sign('sparkle');
+    scanP = p;
+  },
   setGlow(v) { glowT = v; },
   talk(on) { talking = on; if (!on) { voiceLvl = -1; shapes = null; } },
   voiceLevel(v, sh) { voiceLvl = talking ? v : -1; shapes = talking ? sh : null; }, // sh: {aa, ih, ou, ee, oh} from the clip's lip-sync track
-  wordPulse() { talkPulse = 1; if (Math.random() < 0.3) S.nod = 0.4; },
+  wordPulse() { talkPulse = 1; if (Math.random() < 0.45) S.brow = 1; if (Math.random() < 0.3) S.nod = 0.4; },
   say(ms) { sayUntil = now() + ms; }, // lips move without sound (whispers when audio is off)
   // mood + colours for a prediction (null = back to her default self)
   setLook(id) {

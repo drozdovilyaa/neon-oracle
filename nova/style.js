@@ -112,5 +112,6 @@ export function styleNova(vrm) {
 
   return {
     tick() { applyCut(); },
+    head: acc, // upright group on the head bone (x right, y up, z forward): for blush and emote signs
   };
 }

@@ -2,7 +2,7 @@
  * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796294665';
+import { Nova } from './nova.js?v=1796295823';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -1149,6 +1149,7 @@ import { Nova } from './nova.js?v=1796294665';
     setState('idle');
     hint.classList.add('error');
     hint.textContent = 'SIGNAL LOST — HOLD LONGER';
+    Nova.feel('pout', 2600); // hmph — you let go too early
     pushLog('> ERR: CONTACT INTERRUPTED');
     Audio.fail();
     buzz([40, 40, 40]);
@@ -1287,6 +1288,7 @@ import { Nova } from './nova.js?v=1796294665';
     idleT = 0;
     log.textContent = '';
     if (message) {
+      Nova.feel('sad', 2600);
       hint.classList.add('error');
       hint.textContent = message;
       clearTimeout(abortTimer);

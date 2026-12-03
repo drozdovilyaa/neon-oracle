@@ -3,6 +3,7 @@
 > **Branch `hologram-girl`.** An alternative to the eye version on `main`. The oracle is **Nova**, a 3D anime girl presented like a live video call (`● LIVE · NOVA`). The scanner, predictions and scenes are the same as on `main`.
 >
 > - **3D avatar**: a VRM model rendered with three.js + three-vrm and restyled at runtime: black bob with a blue sheen, light-blue eyes, cyber earpieces, a forehead chip and a choker. She fades in once the model has loaded (`CONNECTING…` until then). She renders at ~30 fps to keep phones cool.
+> - **Emotions** (`nova/face.js`): a face rig mixes the model's brow, eye and mouth shapes into 18 expressions (smile, joy ^^, giggle, excited, surprised, shock, sad, pout, angry, smug, shy, love, thinking, sleepy, yawn, humming, fang grin, glassy hypnotic stare), each with body language (bounces, head shakes, shy looks down, sulky looks away) and anime signs drawn in code: ! ? ♥ ✦ ♪ sweat drop, anger mark, z, plus cheek blush.
 > - **Feels like a call**: she breathes, makes small head movements, blinks (sometimes twice) and keeps eye contact while you tilt the phone; her hair swings with physics.
 > - **Idle**: while dreaming she glances around, tilts her head, winks, leans in, hums with her eyes half closed, and whispers out loud. Swipe to wake her: she startles, then smiles and nods. After 5 s without action she goes back to dreaming.
 > - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, then leans in for the trance: "look into my eyes", wide-open unblinking stare, irises glowing with the spiral.
@@ -50,7 +51,7 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `style.css`: neon styling, glitch text, scanner pad, card
 - `app.js` (ES module): state machine, touch reading, fingerprint, overlay effects, and the 12 canvas scenes
 - `nova.js`: Nova, the 3D oracle (behaviour, expressions, lip-sync, moods); exports the `Nova` API that `app.js` drives
-- `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), vendored three.js + three-vrm, and `CREDITS.md`
+- `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), the face rig and emotions (`face.js`), vendored three.js + three-vrm, and `CREDITS.md`
 - `tools/visemes.py`: regenerates `voice/visemes.json` from the clips (`python3 tools/visemes.py voice`; needs ffmpeg and numpy)
 - `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks), falling back to the browser voice for any text without a clip
 
