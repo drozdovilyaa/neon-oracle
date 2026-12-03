@@ -2,7 +2,7 @@
  * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796294264';
+import { Nova } from './nova.js?v=1796294665';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -1060,8 +1060,6 @@ import { Nova } from './nova.js?v=1796294264';
       seed, phase, steady, print, pAvg, pReal, tremor: r.tremor,
       contact: hasSize ? `${mm(r.w).toFixed(1)}×${mm(r.h).toFixed(1)} MM` : null,
       touch, time: `${pad2(hour)}:${pad2(d.getMinutes())}`,
-      tags: [print, steady, phase],
-      prob: (86 + ((seed >>> 8) % 134) / 10).toFixed(1),
     };
   }
 
@@ -1250,8 +1248,6 @@ import { Nova } from './nova.js?v=1796294264';
     card.classList.remove('done');
     card.classList.toggle('legendary', !!pred.legendary);
     screenResult.classList.remove('reveal', 'done');
-    $('#pTags').textContent = '';
-    $('#pStat').textContent = '';
     $('#pTyped').textContent = '';
     $('#pRest').textContent = pred.text;
     const title = $('#pTitle');
@@ -1267,8 +1263,6 @@ import { Nova } from './nova.js?v=1796294264';
         typewrite(pred.text, () => {
           card.classList.add('done');
           screenResult.classList.add('done');
-          $('#pTags').textContent = a.tags.join(' · ');
-          $('#pStat').textContent = `PROBABILITY ${a.prob}%  //  SECTOR ${pred.sector}`;
         });
       });
     }, REVEAL_DELAY_MS);

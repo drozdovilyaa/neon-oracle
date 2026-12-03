@@ -79,7 +79,7 @@ main {
 .hud-btn.snd[aria-pressed="false"] .on { display: none; }
 .hud-btn.snd[aria-pressed="false"] .off { display: inline; }
 @media (max-width: 400px) {
-  .card-head, .card-foot { font-size: 12px; letter-spacing: .04em; }
+  .card-head { font-size: 12px; letter-spacing: .04em; }
 }
 .stage { flex: 1; position: relative; min-height: 0; }
 
@@ -301,13 +301,10 @@ body.glitching main { animation: domGlitch .5s steps(1); }
 }
 .card::before { top: 0; left: 0; }
 .card::after { bottom: 0; right: 0; }
-.card-head, .card-foot {
+.card-head {
   display: flex; justify-content: space-between; gap: 12px;
   font-size: 13px; letter-spacing: .08em; color: var(--accent2);
 }
-.card-foot { flex-direction: column; gap: 4px; }
-.card-foot .tags { color: var(--accent2); }
-.card-foot { margin-top: 14px; padding-top: 10px; border-top: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); }
 .ptitle { font-size: clamp(26px, 7.6vw, 40px); margin: 10px 0 12px; }
 .ptext { font-size: clamp(19px, 5.2vw, 23px); line-height: 1.45; color: #ffffff; }
 .ptext .rest { visibility: hidden; }

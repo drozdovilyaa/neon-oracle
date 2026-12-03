@@ -22,7 +22,7 @@ A cyberpunk fortune-telling demo. The oracle asks for your fingerprint; hold you
 4. **Trance**: Nova stares into your eyes inside a hypnotic spiral with synthwave music and fading mantra lines. You can lift your finger once the scan is done.
 5. **Reveal**: a white flash, a shockwave, a glitch, and a bass hit. The prediction's own animation plays alone, then the card appears. Nova **reads the prophecy aloud** while it types.
 
-The prediction is derived from your reading (touch data + time), and the card shows your reading tags, e.g. `FINE PRINT · STEADY HAND · NIGHT-BORN`.
+The prediction is derived from your reading (touch data + time).
 
 **Legendary prophecies**: about 1 reading in 20 is a golden *Legendary Prophecy*, with its own scene, a fanfare and a shimmering card.
 
