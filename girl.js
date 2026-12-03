@@ -255,7 +255,7 @@
   const BASE = { lx: 0, ly: 0, openL: 1, openR: 1, happy: 0, pup: 1, browL: 0, browR: 0, smile: 0.3, open: 0, wide: 0, blush: 0.25,
     tilt: 0, yaw: 0, pitch: 0, hx: 0, hy: 0, glow: 0, wind: 0 };
   const cur = { ...BASE }, tgt = { ...BASE };
-  let mode = 'dream', look = null, talking = false, talkPulse = 0, sayUntil = 0, nod = 0;
+  let mode = 'dream', look = null, talking = false, voiceLvl = -1, talkPulse = 0, sayUntil = 0, nod = 0;
   let blinkT = -1, nextBlink = 1800, tiltX = 0, tiltY = 0, tiltTX = 0, tiltTY = 0;
   let beh = null, behT = 0, behDur = 0, behSub = 0, nextWhisper = 3000, scanP = 0;
   let sacX = 0, sacY = 0, nextSac = 600, lagYaw = 0, lagTilt = 0, waveT = -1;
@@ -349,7 +349,9 @@
     talkPulse = Math.max(0, talkPulse - dt * 0.006);
     let talkOpen = 0, talkWide = 0;
     if (speakingNow) {
-      talkOpen = 0.1 + 0.42 * Math.abs(Math.sin(t * 0.019 + Math.sin(t * 0.0053) * 2)) + talkPulse * 0.35;
+      talkOpen = voiceLvl >= 0 // real audio level from a voice clip, else synthetic visemes
+        ? Math.min(0.75, voiceLvl * 0.8)
+        : 0.1 + 0.42 * Math.abs(Math.sin(t * 0.019 + Math.sin(t * 0.0053) * 2)) + talkPulse * 0.35;
       talkWide = Math.sin(t * 0.011 + 1.3) * 0.6;
     }
     nod = ease(nod, 0, dt, 260);
@@ -508,7 +510,8 @@
     setTilt(x, y) { tiltTX = x; tiltTY = y; },
     setScanProgress(p) { scanP = p; },
     setGlow(v) { tgt.glow = v; },
-    talk(on) { talking = on; },
+    talk(on) { talking = on; if (!on) voiceLvl = -1; },
+    voiceLevel(v) { voiceLvl = talking ? v : -1; },
     wordPulse() { talkPulse = 1; if (Math.random() < 0.3) nod = 0.5; },
     say(ms) { sayUntil = performance.now() + ms; }, // silent lip-sync for whispers
     // transformation for a prediction (null = back to her default self)

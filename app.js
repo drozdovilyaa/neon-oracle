@@ -945,9 +945,10 @@
     Girl.say(Math.min(2200, 300 + text.length * 70)); // her lips move with the words
     whisperTimer = setTimeout(() => { whisperEl.classList.remove('show'); app.classList.remove('whispering'); }, 2600);
   }
-  Girl.init(holo, { onWhisper: (t) => { if (app.classList.contains('dreaming')) whisper(t); } });
+  Girl.init(holo, { onWhisper: (t) => { if (app.classList.contains('dreaming')) { whisper(t); Audio.whisper(t); } } });
   Audio.onSpeech = (on) => Girl.talk(on);
   Audio.onWord = () => Girl.wordPulse();
+  Audio.onLevel = (v) => Girl.voiceLevel(v);
 
   const placeGirl = (pos) => { holo.dataset.pos = pos; };
   const eyeCenter = () => Girl.faceCenter();

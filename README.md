@@ -49,7 +49,7 @@ Plain HTML, CSS and Canvas 2D, with no build step and no dependencies apart from
 - `index.html`: markup
 - `style.css`: neon styling, glitch text, scanner pad, card
 - `app.js`: state machine, touch reading, fingerprint, overlay effects, and the 12 canvas scenes
-- `audio.js`: WebAudio synthwave sequencer, sound effects, oracle voice, mute (remembered)
+- `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip), falling back to the browser voice for any text without a clip
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 

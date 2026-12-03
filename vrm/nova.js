@@ -87,8 +87,8 @@ function idleBehaviour(dt, t) {
 }
 
 // Pre-generated voice (Kokoro neural TTS, Apache-2.0) played through Web Audio; the mouth follows the real loudness.
-const VOICES = ['af_heart', 'af_bella', 'af_sky', 'bf_emma', 'af_nicole'];
-let voiceIdx = 0, actx = null, analyser = null, level = 0, src = null;
+const LINES = ['greeting', 'whisper-hey-are-you-there', 'trance-eyes', 'pred-love', 'whisper-i-can-see-your-future', 'pred-luck', 'whisper-come-closer', 'pred-golden'];
+let lineIdx = 0, actx = null, analyser = null, level = 0, src = null;
 const clips = new Map(), lvlBuf = new Uint8Array(512);
 function audioCtx() {
   if (!actx) {
@@ -104,7 +104,7 @@ async function clip(url) {
 }
 async function speak() {
   const ctx = audioCtx(); // created inside the tap, so iOS allows sound
-  const buf = await clip(`voice/greeting-${VOICES[voiceIdx]}.mp3`);
+  const buf = await clip(`../voice/${LINES[lineIdx]}.mp3?v=1`);
   if (src) try { src.stop(); } catch (e) {}
   src = ctx.createBufferSource(); src.buffer = buf; src.connect(analyser);
   src.onended = () => { talking = false; };
@@ -121,7 +121,7 @@ document.querySelector('.bar').addEventListener('click', (e) => {
   const a = e.target.dataset.act; if (!a) return;
   requestTilt();
   if (a === 'talk') speak();
-  if (a === 'voice') { voiceIdx = (voiceIdx + 1) % VOICES.length; e.target.textContent = 'VOICE: ' + VOICES[voiceIdx].toUpperCase(); speak(); }
+  if (a === 'voice') { lineIdx = (lineIdx + 1) % LINES.length; speak(); }
   if (a === 'happy' || a === 'surprised' || a === 'relaxed') {
     for (const k in exprT) exprT[k] = 0;
     exprT[a] = 1; S.nod = a === 'surprised' ? -0.8 : 0.4;

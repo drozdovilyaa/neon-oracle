@@ -1,5 +1,6 @@
 /* NEON ORACLE — audio: sfx, synthwave sequencer, oracle voice, mute.
- * Everything is generated with WebAudio; nothing is downloaded.
+ * Sfx and music are generated with WebAudio. Nova's lines are pre-generated neural-voice clips
+ * (voice/*.mp3, Kokoro af_heart); text without a clip falls back to the browser's speechSynthesis.
  */
 (() => {
   'use strict';
@@ -260,7 +261,88 @@
   // utterance (so onend never fires) — so: only cancel when needed, wait a beat, keep a reference.
   let liveUtterance = null;
   const hooks = { speech() {}, word() {} };
+  const hooksExtra = { level() {} };
+
+  /* pre-generated clips: voice/lines.json maps normalised text → clip id */
+  const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
+  let clipIds = null; const clipData = new Map(), clipBuf = new Map();
+  fetch('voice/lines.json').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => {});
+  const clipFor = (text) => clipIds && clipIds[norm(text)];
+  function fetchClip(id) {
+    if (!clipData.has(id)) clipData.set(id, fetch(`voice/${id}.mp3?v=1`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }));
+    return clipData.get(id);
+  }
+  function decodeClip(id) {
+    if (!clipBuf.has(id)) {
+      clipBuf.set(id, fetchClip(id).then((ab) => new Promise((res, rej) => ctx.decodeAudioData(ab.slice(0), res, rej))));
+      clipBuf.get(id).catch(() => clipBuf.delete(id));
+    }
+    return clipBuf.get(id);
+  }
+  let prefetched = false;
+  function prefetchClips() { // ~0.9 MB, one at a time so it never competes with the page
+    if (prefetched || !clipIds) return; prefetched = true;
+    const ids = [...new Set(Object.values(clipIds))];
+    const next = () => { const id = ids.shift(); if (id) fetchClip(id).catch(() => {}).then(() => setTimeout(next, 30)); };
+    next();
+  }
+
+  let voiceSrc = null, voiceGain = null, analyser = null, levelBuf = null, levelRaf = 0, playToken = 0;
+  function voiceLevel() {
+    if (!analyser) return 0;
+    analyser.getByteTimeDomainData(levelBuf);
+    let sum = 0; for (let i = 0; i < levelBuf.length; i++) { const v = (levelBuf[i] - 128) / 128; sum += v * v; }
+    return Math.min(1, Math.sqrt(sum / levelBuf.length) * 6);
+  }
+  function stopClip() { if (voiceSrc) { try { voiceSrc.stop(); } catch (e) { /* already stopped */ } } }
+
+  // plays a clip; resolves false if it can't (no clip / no running audio), so the caller can fall back
+  function playClip(text, onEnd, { gain = 1, soft = false } = {}) {
+    const id = clipFor(text);
+    if (!id || !ensure() || ctx.state !== 'running') return false;
+    if (!analyser) {
+      voiceGain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 512;
+      levelBuf = new Uint8Array(analyser.fftSize);
+      voiceGain.connect(analyser); analyser.connect(comp);
+    }
+    const token = ++playToken;
+    stopClip(); try { synth && synth.cancel(); } catch (e) { /* optional */ }
+    decodeClip(id).then((buf) => {
+      if (token !== playToken || muted) { onEnd && onEnd(); return; }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.connect(voiceGain);
+      voiceGain.gain.value = gain;
+      voiceSrc = src;
+      if (!soft) music.duck(true);
+      hooks.speech(true);
+      let last = 0, rising = true;
+      const tick = () => {
+        const l = voiceLevel(); hooksExtra.level(l);
+        if (rising && l > 0.35 && l > last) { hooks.word(); rising = false; } else if (l < 0.15) rising = true; // syllable onsets
+        last = l; levelRaf = requestAnimationFrame(tick);
+      };
+      levelRaf = requestAnimationFrame(tick);
+      src.onended = () => {
+        cancelAnimationFrame(levelRaf); hooksExtra.level(0);
+        if (voiceSrc === src) voiceSrc = null;
+        hooks.speech(false); if (!soft) music.duck(false); onEnd && onEnd();
+      };
+      src.start();
+    }).catch(() => { if (token === playToken) speakSynth(text, onEnd, {}); });
+    return true;
+  }
+
   function speak(text, onEnd, opts = {}) {
+    if (muted) { onEnd && onEnd(); return; }
+    if (playClip(text, onEnd)) return;
+    speakSynth(text, onEnd, opts);
+  }
+  // idle whispers: only with a clip, only if audio is already unlocked, never over other speech
+  function whisper(text) {
+    if (muted || voiceSrc || (synth && synth.speaking) || !ctx || ctx.state !== 'running') return;
+    playClip(text, null, { gain: 0.6, soft: true });
+  }
+
+  function speakSynth(text, onEnd, opts = {}) {
     if (!synth || muted) { onEnd && onEnd(); return; }
     const go = () => {
       try {
@@ -285,6 +367,7 @@
   let mediaEl = null;
   function unlock() {
     if (!ensure()) return;
+    prefetchClips();
     if (ctx.state !== 'running') {
       try { ctx.resume(); } catch (e) { /* optional */ }
       // classic iOS unlock: start a silent buffer inside the gesture
@@ -311,14 +394,15 @@
     muted = m;
     try { localStorage.setItem(STORE_KEY, m ? '1' : '0'); } catch (e) { /* storage optional */ }
     if (out) out.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.05);
-    if (m && synth) synth.cancel();
+    if (m) { playToken++; stopClip(); if (synth) synth.cancel(); }
   }
 
   window.NeonAudio = {
-    unlock, tone, boom, fail, fanfare, powerUp, music, speak,
+    unlock, tone, boom, fail, fanfare, powerUp, music, speak, whisper,
     set onSpeech(fn) { hooks.speech = fn; },
+    set onLevel(fn) { hooksExtra.level = fn; },
     set onWord(fn) { hooks.word = fn; },
-    stopVoice() { try { synth && synth.cancel(); } catch (e) { /* optional */ } },
+    stopVoice() { playToken++; stopClip(); try { synth && synth.cancel(); } catch (e) { /* optional */ } },
     get muted() { return muted; },
     setMuted,
   };
