@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './nova/vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './nova/vendor/three-vrm.module.min.js';
-import { styleNova } from './nova/style.js?v=4';
-import { createFace, FACES } from './nova/face.js?v=1796295823';
+import { styleNova } from './nova/style.js?v=1796296615';
+import { createFace, FACES } from './nova/face.js?v=1796296615';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const ease = (c, t, dt, tau) => c + (t - c) * (1 - Math.exp(-dt / tau));
@@ -17,7 +17,7 @@ const clamp = (v, a = -1, b = 1) => Math.max(a, Math.min(b, v));
 const now = () => performance.now();
 
 /* ---------------- feelings: face + body language + signs ---------------- */
-// body: roll/yaw/pitch (head pose), look [x, y] (eyes off-camera), nod, shake (head "no"), bounce, lean
+// body: roll/yaw/pitch (head pose), look [x, y] (eyes off-camera), nod, bounce, lean, sway
 const FEEL = {
   smile: { face: 'smile' },
   joy: { face: 'joy', body: { nod: -0.6, bounce: 1 }, sign: 'sparkle' },
@@ -25,9 +25,7 @@ const FEEL = {
   excited: { face: 'excited', body: { lean: 0.6, bounce: 1 }, sign: 'sparkle' },
   surprised: { face: 'surprised', body: { nod: -1, pitch: -0.06 }, sign: '!' },
   shock: { face: 'shock', body: { nod: -1.2, pitch: -0.1 }, sign: '!' },
-  sad: { face: 'sad', body: { pitch: 0.12, roll: -0.06 }, sign: 'sweat' },
   pout: { face: 'pout', body: { yaw: 0.3, roll: 0.1, look: [0.6, 0.05] }, sign: 'vein' },
-  angry: { face: 'angry', body: { shake: 1, pitch: 0.05 }, sign: 'vein' },
   smug: { face: 'smug', body: { roll: -0.1, pitch: -0.05 } },
   shy: { face: 'shy', body: { pitch: 0.16, roll: 0.12, yaw: -0.12, look: [-0.35, -0.4] }, sign: 'heart' },
   love: { face: 'love', body: { roll: 0.12, bounce: 0.6 }, sign: 'heart' },
@@ -37,7 +35,6 @@ const FEEL = {
   yawn: { face: 'yawn', body: { pitch: -0.12, roll: -0.06 }, sign: 'z' },
   hum: { face: 'hum', body: { sway: 1 }, sign: 'note' },
   fang: { face: 'fang', body: { roll: -0.08, bounce: 0.6 } },
-  nervous: { face: 'smile', body: { roll: -0.08 }, sign: 'sweat' },
 };
 
 // per-prediction mood: base face, a feeling that recurs, glow colour (hair rim/sheen) and iris tint
@@ -59,7 +56,7 @@ const WHISPERS = ['HEY… ARE YOU THERE?', 'I CAN SEE YOUR FUTURE', 'SWIPE, IF Y
 /* ---------------- state (valid before the model has loaded) ---------------- */
 let root = null, onWhisper = () => {};
 let mode = 'dream', look = null, dreamSince = now();
-const S = { yaw: 0, pitch: 0, roll: 0, nod: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0, shake: 0, bounce: 0, sway: 0, brow: 0 };
+const S = { yaw: 0, pitch: 0, roll: 0, nod: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0, bounce: 0, sway: 0, brow: 0 };
 const T = { yaw: 0, pitch: 0, roll: 0, tiltX: 0, tiltY: 0, zoom: 0, lean: 0 };
 let baseFace = 'smile', baseAmt = 0.6, feeling = null, feelUntil = 0, feelBody = null;
 const faceW = {}; let blushW = 0;
@@ -89,7 +86,6 @@ function feel(name, ms = 2200, withSign = true) {
   feeling = F.face; feelUntil = now() + ms; feelBody = F.body || {};
   const b = feelBody;
   if (b.nod) S.nod = b.nod;
-  if (b.shake) S.shake = b.shake;
   if (b.bounce) S.bounce = b.bounce;
   if (b.look) { glance = new THREE.Vector3(b.look[0], b.look[1], 0); glanceUntil = now() + ms * 0.8; }
   if (withSign) sign(F.sign);
@@ -241,7 +237,7 @@ function render(dt, t) {
   S.lean = ease(S.lean, bt('lean'), dt, 400);
   S.sway = ease(S.sway, body && body.sway ? 1 : 0, dt, 600);
   S.nod = ease(S.nod, 0, dt, 260);
-  S.shake = Math.max(0, S.shake - dt / 900); S.bounce = Math.max(0, S.bounce - dt / 1100);
+  S.bounce = Math.max(0, S.bounce - dt / 1100);
   S.brow = Math.max(0, S.brow - dt / 500);
   glow = ease(glow, glowT, dt, 300); if (glowT > 0) glowT = Math.max(0, glowT - dt * 0.0006);
   for (const k in col) col[k].lerp(colT[k], 1 - Math.exp(-dt / 400));
@@ -259,14 +255,13 @@ function render(dt, t) {
   else if (nowT < glanceUntil && glance) lookTarget.position.add(glance);
   else if (gaze) lookTarget.position.add(gaze);
 
-  // head, neck, body: breathing, micro motion, plus nods, head shakes, happy bounces and swaying
+  // head, neck, body: breathing, micro motion, plus nods, happy bounces and swaying
   const h = vrm.humanoid, bone = (n) => h.getNormalizedBoneNode(n);
   const breath = Math.sin(t * 0.0017);
   const microY = Math.sin(t * 0.00041) * 0.04 + Math.sin(t * 0.00113 + 2) * 0.02, microX = Math.sin(t * 0.00057 + 1) * 0.03;
-  const shake = Math.sin(t * 0.03) * 0.22 * S.shake;
   const bounce = Math.abs(Math.sin(t * 0.016)) * S.bounce;
   const sway = Math.sin(t * 0.0032) * S.sway;
-  const tx = S.pitch + microX + S.nod * 0.15 - S.tiltY * 0.05 - bounce * 0.05, ty = S.yaw + microY + S.tiltX * 0.12 + shake;
+  const tx = S.pitch + microX + S.nod * 0.15 - S.tiltY * 0.05 - bounce * 0.05, ty = S.yaw + microY + S.tiltX * 0.12;
   const tz = S.roll + sway * 0.12;
   bone('neck').rotation.set(tx * 0.5, ty * 0.5, tz * 0.5);
   bone('head').rotation.set(tx * 0.5, ty * 0.5, tz * 0.5);
@@ -282,7 +277,7 @@ function render(dt, t) {
   const wink = nowT < winkUntil ? 1 : 0;
 
   // mouth: shapes from the clip's lip-sync track; loudness only if there is no track;
-  // otherwise (phone voice / silent whisper) a syllable generator
+  // otherwise (a silent whisper) a syllable generator
   talkPulse = Math.max(0, talkPulse - dt * 0.006);
   level = ease(level, Math.max(0, voiceLvl), dt, 40);
   const tgt = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
@@ -342,15 +337,13 @@ export const Nova = {
     ready.then((v) => { if (v === null) root.querySelector('.call-tag').textContent = 'NO SIGNAL'; else mount(); });
   },
   update,
-  get mode() { return mode; },
-  get look() { return look; },
   setMode(m) {
     if (m === mode) return;
     if (mode === 'dream' && beh && BEH[beh].end) BEH[beh].end();
     beh = null; mode = m; moodFor(m);
   },
-  // a feeling for a while (see FEEL): smile, joy, giggle, excited, surprised, shock, sad, pout, angry,
-  // smug, shy, love, thinking, realize, sleepy, yawn, hum, fang, nervous
+  // a feeling for a while (see FEEL): smile, joy, giggle, excited, surprised, shock, pout,
+  // smug, shy, love, thinking, realize, sleepy, yawn, hum, fang
   feel,
   // woken up: "!" startle, then a giggle
   startle() {

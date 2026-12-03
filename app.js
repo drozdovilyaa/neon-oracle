@@ -1,8 +1,8 @@
-/* NEON ORACLE — demo prototype
- * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
+/* NEON ORACLE
+ * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796295823';
+import { Nova } from './nova.js?v=1796296615';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -30,52 +30,52 @@ import { Nova } from './nova.js?v=1796295823';
   /* ------------------------------------------------------------------ */
   const PREDICTIONS = [
     {
-      id: 'wealth', title: 'CREDIT SURGE', sector: 'FINANCE', scene: 'credits',
+      id: 'wealth', title: 'CREDIT SURGE', scene: 'credits',
       accent: '#f9f002', accent2: '#ff9d00',
       text: `A forgotten side project starts paying out. When the strange offer comes, say yes.`,
     },
     {
-      id: 'love', title: 'HEART.EXE', sector: 'EMOTION', scene: 'heartbeat',
+      id: 'love', title: 'HEART.EXE', scene: 'heartbeat',
       accent: '#ff2b6a', accent2: '#ff2bd6',
       text: `Someone in your contacts runs a compatible protocol. Send the first ping.`,
     },
     {
-      id: 'travel', title: 'OUTRUN PROTOCOL', sector: 'NAVIGATION', scene: 'synthwave',
+      id: 'travel', title: 'OUTRUN PROTOCOL', scene: 'synthwave',
       accent: '#ff6a3d', accent2: '#ff2bd6',
       text: `The trip you keep postponing finally compiles. Pack light, skip the map.`,
     },
     {
-      id: 'career', title: 'SYSTEM UPGRADE', sector: 'CAREER', scene: 'wireframe',
+      id: 'career', title: 'SYSTEM UPGRADE', scene: 'wireframe',
       accent: '#00f0ff', accent2: '#7a5cff',
       text: `A hidden branch of your skill tree unlocks. It installs when you stop asking permission.`,
     },
     {
-      id: 'health', title: 'BIO-SYNC', sector: 'BIOMETRICS', scene: 'helix',
+      id: 'health', title: 'BIO-SYNC', scene: 'helix',
       accent: '#39ff88', accent2: '#00f0ff',
       text: `Water, sleep, night walks under neon. By autumn: full system restore.`,
     },
     {
-      id: 'knowledge', title: 'NEURAL ROUTING', sector: 'COGNITION', scene: 'circuits',
+      id: 'knowledge', title: 'NEURAL ROUTING', scene: 'circuits',
       accent: '#00ffd5', accent2: '#f9f002',
       text: `One new idea rewires everything. Follow the question that keeps you awake.`,
     },
     {
-      id: 'luck', title: 'VOLTAGE OF FORTUNE', sector: 'PROBABILITY', scene: 'lightning',
+      id: 'luck', title: 'VOLTAGE OF FORTUNE', scene: 'lightning',
       accent: '#b388ff', accent2: '#00f0ff',
       text: `Lightning strikes twice this year. Buy the ticket. Take the call.`,
     },
     {
-      id: 'network', title: 'SIGNAL MESH', sector: 'SOCIAL', scene: 'network',
+      id: 'network', title: 'SIGNAL MESH', scene: 'network',
       accent: '#3a9bff', accent2: '#ff2bd6',
       text: `A stranger on a late train becomes an ally. Every node you light lights you back.`,
     },
     {
-      id: 'change', title: 'HYPERJUMP', sector: 'TIMELINE', scene: 'warp',
+      id: 'change', title: 'HYPERJUMP', scene: 'warp',
       accent: '#ffffff', accent2: '#00f0ff',
       text: `A big change arrives fast. Don't brake — your next version is waiting.`,
     },
     {
-      id: 'creativity', title: 'FREQUENCY SHIFT', sector: 'CREATION', scene: 'spectrum',
+      id: 'creativity', title: 'FREQUENCY SHIFT', scene: 'spectrum',
       accent: '#ff2bd6', accent2: '#00f0ff',
       text: `Something you make this year travels far. Release it unfinished.`,
     },
@@ -85,17 +85,17 @@ import { Nova } from './nova.js?v=1796295823';
   const LEGENDARY_CHANCE = 0.05;
   const LEGENDARY = [
     {
-      id: 'golden', title: 'THE GOLDEN TIMELINE', sector: 'DESTINY', scene: 'legendary', legendary: true,
+      id: 'golden', title: 'THE GOLDEN TIMELINE', scene: 'legendary', legendary: true,
       accent: '#ffd700', accent2: '#ff9d00',
       text: `Every timeline converges on you. This is the year the oracle was waiting for.`,
     },
     {
-      id: 'zeroday', title: 'ZERO-DAY BLESSING', sector: 'DESTINY', scene: 'legendary', legendary: true,
+      id: 'zeroday', title: 'ZERO-DAY BLESSING', scene: 'legendary', legendary: true,
       accent: '#ffd700', accent2: '#ff9d00',
       text: `A rare exploit in fate opens just for you. Use it before the patch.`,
     },
     {
-      id: 'overclock', title: 'OVERCLOCKED SOUL', sector: 'DESTINY', scene: 'legendary', legendary: true,
+      id: 'overclock', title: 'OVERCLOCKED SOUL', scene: 'legendary', legendary: true,
       accent: '#ffd700', accent2: '#ff9d00',
       text: `Your core runs above spec all year. Whatever you start finishes brilliant.`,
     },
@@ -241,7 +241,7 @@ import { Nova } from './nova.js?v=1796295823';
       let t0 = null;
       return {
         init() { clear(); t0 = null; },
-        draw(dt, t) {
+        draw(_dt, t) {
           if (t0 === null) t0 = t;
           const e = t - t0;
           fade(0.2);
@@ -363,7 +363,7 @@ import { Nova } from './nova.js?v=1796295823';
             return [(i / n) * W, rand(0.3, 1) * H * 0.12 * (0.25 + edge)];
           });
         },
-        draw(dt, t) {
+        draw(_dt, t) {
           const hz = H * 0.5, cx = W / 2, r = Math.min(W, H) * 0.24, cy = hz - r * 0.3;
           ctx.clearRect(0, 0, W, H);
           // sun
@@ -711,7 +711,7 @@ import { Nova } from './nova.js?v=1796295823';
     /* audio spectrum "voice print" */
     spectrum: () => ({
       init() { clear(); },
-      draw(dt, t) {
+      draw(_dt, t) {
         clear('#07020f');
         const cy = FY(), N = 56, totalW = Math.min(W * 0.92, 720), bw = totalW / N, x0 = (W - totalW) / 2;
         const maxH = Math.min(H * 0.2, 150);
@@ -762,6 +762,8 @@ import { Nova } from './nova.js?v=1796295823';
     scene = SCENES[key]();
     scene.init();
   }
+  // only the glyph-rain scenes react to the ritual's energy
+  const setIntensity = (v) => { if (scene && 'intensity' in scene) scene.intensity = v; };
 
   const params = new URLSearchParams(location.search);
   const Audio = window.NeonAudio;
@@ -774,14 +776,14 @@ import { Nova } from './nova.js?v=1796295823';
   let fxList = [];
   const addFx = (f) => fxList.push(f);
   let ovDirty = false;
-  function drawOverlay(dt, t) {
+  function drawOverlay(dt) {
     if (!fxList.length && !ovDirty) return; // nothing to draw: skip the full-screen clear
     octx.setTransform(DPR, 0, 0, DPR, 0, 0);
     octx.clearRect(0, 0, W, H);
     ovDirty = fxList.length > 0;
     fxList = fxList.filter((f) => {
       octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over'; octx.shadowBlur = 0;
-      return f.step(dt, t) !== false;
+      return f.step(dt) !== false;
     });
     octx.globalAlpha = 1; octx.globalCompositeOperation = 'source-over';
   }
@@ -854,7 +856,7 @@ import { Nova } from './nova.js?v=1796295823';
 
   function swipeTrail(sw) {
     addFx({
-      step(dt, t) {
+      step() {
         const now = performance.now();
         sw.trail = sw.trail.filter((p) => now - p.t < 380);
         if (!sw.trail.length && swipe !== sw) return false;
@@ -891,7 +893,7 @@ import { Nova } from './nova.js?v=1796295823';
     last = t;
     reset();
     scene.draw(dt, t);
-    drawOverlay(dt, t);
+    drawOverlay(dt);
     idleLife(dt);
     Nova.update(dt, t);
   }
@@ -929,8 +931,9 @@ import { Nova } from './nova.js?v=1796295823';
   /* ------------------------------------------------------------------ */
   /* Nova (nova.js); idle "dreaming" when untouched                      */
   /* ------------------------------------------------------------------ */
+  const HINT_IDLE = 'PLACE YOUR FINGER ON THE SCANNER';
   const novaEl = $('#nova');
-  const IDLE_MS = (parseFloat(new URLSearchParams(location.search).get('idle')) || 5) * 1000; // back to dreaming after this long without any action
+  const IDLE_MS = (parseFloat(params.get('idle')) || 5) * 1000; // back to dreaming after this long without any action
   const whisperEl = $('#whisper');
   let whisperTimer = 0, idleT = 0, lastLookT = 0;
 
@@ -972,7 +975,7 @@ import { Nova } from './nova.js?v=1796295823';
     placeNova('dream');
     Nova.setMode('dream');
     hint.textContent = 'SWIPE TO WAKE NOVA';
-    if (scene && 'intensity' in scene) scene.intensity = 0.45;
+    setIntensity(0.45);
   }
 
   function wake(x, y) {
@@ -981,8 +984,8 @@ import { Nova } from './nova.js?v=1796295823';
     app.classList.remove('dreaming');
     if (whispering) { endWhisper(); Audio.stopVoice(); } // voice and text go together
     hint.classList.remove('error');
-    hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
-    if (scene && 'intensity' in scene) scene.intensity = 1;
+    hint.textContent = HINT_IDLE;
+    setIntensity(1);
     placeNova('awake');
     Nova.setMode('awake');
     Nova.startle();
@@ -1054,10 +1057,9 @@ import { Nova } from './nova.js?v=1796295823';
     const d = new Date(), hour = d.getHours();
     const phase = hour >= 5 && hour < 11 ? 'DAWN SIGNAL' : hour >= 11 && hour < 17 ? 'SOLAR SIGNAL' : hour >= 17 && hour < 22 ? 'DUSK SIGNAL' : 'NIGHT-BORN';
     const steady = r.tremor < 2 ? 'STEADY HAND' : r.tremor < 10 ? 'RESTLESS SPARK' : 'WILD CURRENT';
-    const print = !touch ? 'GHOST TOUCH' : !hasSize ? 'MASKED PRINT' : mm(r.w) * mm(r.h) > 90 ? 'WIDE PRINT' : 'FINE PRINT';
     const seed = fnv(`${r.w.toFixed(2)}|${r.h.toFixed(2)}|${pAvg.toFixed(4)}|${r.tremor.toFixed(2)}|${hour}|${r.x0 | 0}|${r.y0 | 0}|${d.toDateString()}`);
     return {
-      seed, phase, steady, print, pAvg, pReal, tremor: r.tremor,
+      seed, phase, steady, pAvg, pReal, tremor: r.tremor,
       contact: hasSize ? `${mm(r.w).toFixed(1)}×${mm(r.h).toFixed(1)} MM` : null,
       touch, time: `${pad2(hour)}:${pad2(d.getMinutes())}`,
     };
@@ -1090,7 +1092,6 @@ import { Nova } from './nova.js?v=1796295823';
   const screenResult = $('.screen-result');
   const card = $('.card');
   let holdStart = 0, holdRaf = 0, logIdx = 0, lastTick = 0, abortTimer = 0;
-  let current = null;
 
   const setState = (s) => {
     app.dataset.state = s;
@@ -1134,7 +1135,7 @@ import { Nova } from './nova.js?v=1796295823';
     setProgress(p);
     Nova.setScanProgress(p); // her pupils dilate as she reads you
     hint.textContent = `SCANNING ${String(Math.floor(p * 100)).padStart(2, '0')}%  HOLD STILL`;
-    if (scene && 'intensity' in scene) scene.intensity = 1 + p * 5;
+    setIntensity(1 + p * 5);
     const want = Math.floor(p * LOG_LINES.length);
     if (logIdx < want) { const a = analyze(); while (logIdx < want) pushLog(LOG_LINES[logIdx++](a)); }
     const tick = Math.floor(p * 12);
@@ -1155,7 +1156,7 @@ import { Nova } from './nova.js?v=1796295823';
     buzz([40, 40, 40]);
     Nova.setMode('awake');
     Nova.glitch();
-    if (scene && 'intensity' in scene) scene.intensity = 1;
+    setIntensity(1);
     const from = parseFloat(scanRect.getAttribute('height')) / 120;
     const t0 = performance.now();
     (function back(n) {
@@ -1166,7 +1167,7 @@ import { Nova } from './nova.js?v=1796295823';
     abortTimer = setTimeout(() => {
       if (app.dataset.state !== 'idle') return;
       hint.classList.remove('error');
-      hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
+      hint.textContent = HINT_IDLE;
       log.textContent = '';
     }, 1800);
   }
@@ -1179,9 +1180,8 @@ import { Nova } from './nova.js?v=1796295823';
     setTimeout(() => beep(1320, 0.18, 'triangle', 0.05), 120);
     pushLog('> IDENTITY CONFIRMED');
     const a = analyze();
-    const forced = params.get('legendary') === '1';
-    current = { pred: choose(a.seed, forced), reading: a };
-    if (scene && 'intensity' in scene) scene.intensity = 8;
+    const pred = choose(a.seed, params.get('legendary') === '1');
+    setIntensity(8);
     // she gasps as your print streams into her
     Nova.setMode('absorb');
     const face = Nova.faceCenter();
@@ -1198,7 +1198,7 @@ import { Nova } from './nova.js?v=1796295823';
     if (my !== run) return;
     await trance(my, face);
     if (my !== run) return;
-    reveal(current.pred, my);
+    reveal(pred, my, a);
   }
 
   async function trance(my, origin) {
@@ -1215,26 +1215,24 @@ import { Nova } from './nova.js?v=1796295823';
       if (my !== run) return;
       el.textContent = line;
       el.classList.remove('out');
-      Audio.speak(line.toLowerCase(), null, { rate: 0.78 });
+      Audio.speak(line);
       await wait(LINE_MS);
       el.classList.add('out');
       await wait(LINE_FADE_MS);
     }
   }
 
-  function reveal(pred, my) {
+  function reveal(pred, my, a) {
     Audio.boom();
     if (pred.legendary) setTimeout(() => Audio.fanfare(), 250);
     Audio.music.setMode('result');
     glitchDom();
     buzz(pred.legendary ? [80, 40, 80, 40, 300] : [80, 40, 200]);
-    showResult(pred, my);
+    showResult(pred, my, a);
     shockwave(W / 2, FY(), pred.accent);
   }
 
-  function showResult(pred, my = run) {
-    const a = current && current.pred === pred ? current.reading : analyze();
-    current = { pred, reading: a };
+  function showResult(pred, my, a) {
     root.setProperty('--accent', pred.accent);
     root.setProperty('--accent2', pred.accent2);
     setScene(pred.scene);
@@ -1243,8 +1241,7 @@ import { Nova } from './nova.js?v=1796295823';
     Nova.setMode('result');
     Nova.setLook(pred.legendary ? 'legendary' : pred.id);
     const idx = ALL.indexOf(pred) + 1;
-    current.code = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
-    $('#pCode').textContent = current.code;
+    $('#pCode').textContent = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
     $('#pYear').textContent = `FORECAST // ${YEAR}`;
     card.classList.remove('done');
     card.classList.toggle('legendary', !!pred.legendary);
@@ -1269,7 +1266,7 @@ import { Nova } from './nova.js?v=1796295823';
     }, REVEAL_DELAY_MS);
   }
 
-  function goHome(message) {
+  function goHome() {
     run++;
     clearInterval(typeTimer);
     Audio.stopVoice();
@@ -1287,20 +1284,8 @@ import { Nova } from './nova.js?v=1796295823';
     setProgress(0);
     idleT = 0;
     log.textContent = '';
-    if (message) {
-      Nova.feel('sad', 2600);
-      hint.classList.add('error');
-      hint.textContent = message;
-      clearTimeout(abortTimer);
-      abortTimer = setTimeout(() => {
-        if (app.dataset.state !== 'idle') return;
-        hint.classList.remove('error');
-        hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
-      }, 2800);
-    } else {
-      hint.classList.remove('error');
-      hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
-    }
+    hint.classList.remove('error');
+    hint.textContent = HINT_IDLE;
   }
 
   /* ------------------------------------------------------------------ */
@@ -1342,7 +1327,7 @@ import { Nova } from './nova.js?v=1796295823';
     if (greeted) return;
     greeted = true;
     Audio.powerUp();
-    Audio.speak("Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future.", null, { pitch: 1.15, rate: 0.95 });
+    Audio.speak("Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future.");
     requestTilt();
   }
   window.addEventListener('pointermove', (e) => {
@@ -1415,7 +1400,7 @@ import { Nova } from './nova.js?v=1796295823';
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
     paintSnd();
-    if (!Audio.muted) { greeted = true; Audio.speak('Voice online.', null, { rate: 0.95 }); }
+    if (!Audio.muted) { greeted = true; Audio.speak('Voice online.'); }
   });
   paintSnd();
 
@@ -1434,4 +1419,4 @@ import { Nova } from './nova.js?v=1796295823';
   const q = params.get('p');
   // the app opens in the dreaming state
   if (!q) requestAnimationFrame(() => requestAnimationFrame(startDreaming));
-  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run); } }
+  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze()); } }

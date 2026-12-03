@@ -29,7 +29,7 @@ function eachMaterial(vrm, fn) {
   const seen = new Set();
   vrm.scene.traverse((o) => {
     if (!o.isMesh) return;
-    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (!seen.has(m)) { seen.add(m); fn(m, o); } });
+    (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { if (!seen.has(m)) { seen.add(m); fn(m); } });
   });
 }
 
@@ -45,8 +45,6 @@ function swap(m, key, lo, hi, opt) {
   m.needsUpdate = true;
 }
 
-let CUT2 = 0.6;
-export function setCut(v) { CUT2 = v; }
 const neon = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, toneMapped: false });
 
 export function styleNova(vrm) {
@@ -78,7 +76,7 @@ export function styleNova(vrm) {
   });
   const isLong = (b) => !!vrm.scene.getObjectByName(b.name.replace(/Hair\d_/, 'Hair4_'));
   const longCut = cut.filter(isLong);
-  const applyCut = () => longCut.forEach((b) => b.scale.setScalar(/Hair3_/.test(b.name) ? 0.02 : CUT2));
+  const applyCut = () => longCut.forEach((b) => b.scale.setScalar(/Hair3_/.test(b.name) ? 0.02 : 0.6));
   applyCut();
 
   // --- accessories attached to bones ---

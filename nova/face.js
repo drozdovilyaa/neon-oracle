@@ -1,21 +1,18 @@
 // Nova's face rig: drives the VRoid face blendshapes directly (brows, eyes and mouth mix independently),
-// plus anime extras: cheek blush and little "emote" signs that pop up by her head (! ? ♥ ✦ ♪ sweat drop,
-// anger mark, z). Everything is drawn in code — no extra image files.
+// plus anime extras: cheek blush and little "emote" signs that pop up by her head (! ? ♥ ✦ ♪ anger mark, z).
+// Everything is drawn in code — no extra image files.
 import * as THREE from 'three';
 
 /* ---------------- emotions: blendshape recipes (0..1) ---------------- */
 // channel names are the VRoid "Fcl_" blendshapes without the prefix
 export const FACES = {
-  neutral: {},
   smile: { BRW_Fun: 0.45, EYE_Fun: 0.2, MTH_Fun: 0.65 },
   joy: { BRW_Joy: 0.8, EYE_Joy: 1, MTH_Joy: 0.75, blush: 0.35 }, // ^^ laughing eyes
   giggle: { BRW_Joy: 0.6, EYE_Joy: 0.85, MTH_Fun: 1, HA_Fung1: 0.6, blush: 0.45 },
   excited: { BRW_Surprised: 0.55, EYE_Spread: 0.35, MTH_Joy: 0.8, blush: 0.2 },
   surprised: { BRW_Surprised: 1, EYE_Surprised: 0.9, MTH_Surprised: 0.7 },
   shock: { BRW_Surprised: 1, EYE_Spread: 0.75, EYE_HighlightHide: 0.7, MTH_Small: 0.6, MTH_O: 0.35 },
-  sad: { BRW_Sorrow: 1, EYE_Sorrow: 0.7, MTH_Sorrow: 0.7 },
   pout: { BRW_Angry: 0.6, EYE_Angry: 0.25, MTH_Small: 0.85, MTH_Down: 0.45, blush: 0.4 },
-  angry: { BRW_Angry: 1, EYE_Angry: 0.6, MTH_Angry: 0.75 },
   smug: { BRW_Fun: 0.35, EYE_Joy_R: 0.55, EYE_Fun: 0.2, MTH_Fun: 0.55, MTH_SkinFung_L: 0.8 },
   shy: { BRW_Sorrow: 0.5, EYE_Fun: 0.35, MTH_Small: 0.7, MTH_Fun: 0.3, blush: 1 },
   love: { BRW_Fun: 0.4, EYE_Joy: 0.55, MTH_Fun: 0.8, blush: 0.9 },
@@ -51,12 +48,7 @@ function signTexture(kind) {
     p.ellipse(42, 96, 20, 14, -0.4, 0, Math.PI * 2); p.rect(56, 24, 9, 74);
     p.moveTo(62, 24); p.quadraticCurveTo(100, 34, 98, 66); p.quadraticCurveTo(92, 46, 64, 44); p.closePath();
     ink('#ff7ae6', p, 8);
-  } else if (kind === 'sweat') {
-    p.moveTo(64, 10); p.bezierCurveTo(74, 40, 100, 62, 100, 84); p.arc(64, 84, 36, 0, Math.PI); p.bezierCurveTo(28, 62, 54, 40, 64, 10);
-    ink('#9fe6ff', p, 8);
-    g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(80, 82, 6, 12, 0.3, 0, Math.PI * 2); g.fill();
   } else if (kind === 'vein') { // the anime "anger mark"
-    g.lineWidth = 16; g.strokeStyle = '#12081f';
     const arcs = (w, c) => { g.lineWidth = w; g.strokeStyle = c; for (const [x, y, a] of [[36, 36, 0], [92, 36, 0.5], [92, 92, 1], [36, 92, 1.5]]) { g.beginPath(); g.arc(x, y, 26, (a + 0.1) * Math.PI, (a + 0.4) * Math.PI); g.stroke(); } };
     arcs(18, '#12081f'); arcs(10, '#ff3355');
   } else if (kind === 'z') {
@@ -73,7 +65,6 @@ const SIGNS = {
   heart: { n: 3, gap: 280, size: 0.032, at: () => [side(0.1, 0.15), rnd(0.0, 0.08), 0.06], rise: 0.12, life: 1700 }, // beside her face, not over it
   sparkle: { n: 4, gap: 160, size: 0.03, at: () => [side(0.09, 0.15), rnd(0.02, 0.18), 0.05], life: 1000, twinkle: true },
   note: { n: 3, gap: 420, size: 0.034, at: () => [rnd(0.08, 0.13), rnd(0.04, 0.09), 0.03], rise: 0.11, sway: true, life: 1900 },
-  sweat: { n: 1, size: 0.038, at: () => [-0.1, 0.13, 0.05], drop: 0.035, life: 1700, pop: true },
   vein: { n: 1, size: 0.06, at: () => [0.085, 0.15, 0.06], life: 1700, pulse: true, pop: true },
   z: { n: 3, gap: 550, size: 0.03, at: () => [0.09, 0.13, 0.03], rise: 0.1, drift: 0.05, life: 2100 },
 };
@@ -132,7 +123,6 @@ export function createFace(vrm, head) {
 
   let blush = 0; // every channel is written every frame: vrm.update() resets the ones its expressions use
   return {
-    has: (c) => !!ch[c],
     emote,
     // weights: { channel: 0..1 }, applied after vrm.update(); blushV 0..1
     apply(weights, blushV, dt) {
@@ -155,7 +145,7 @@ export function createFace(vrm, head) {
         e.sp.scale.setScalar(Math.max(0.0001, s));
         e.sp.position.set(
           e.x + (c.shake ? Math.sin(e.t * 0.09) * 0.004 * (1 - u) : 0) + (c.sway ? Math.sin(e.t * 0.006 + e.seed) * 0.015 : 0) + (c.drift || 0) * u,
-          e.y + (c.rise || 0) * u - (c.drop || 0) * u * u,
+          e.y + (c.rise || 0) * u,
           e.z);
         e.sp.material.rotation = c.wobble ? Math.sin(e.t * 0.012) * 0.25 : c.sway ? Math.sin(e.t * 0.006 + e.seed) * 0.3 : 0;
         e.sp.material.opacity = u > 0.75 ? 1 - (u - 0.75) / 0.25 : 1;

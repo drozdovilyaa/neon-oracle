@@ -3,7 +3,7 @@
 > **Branch `hologram-girl`.** An alternative to the eye version on `main`. The oracle is **Nova**, a 3D anime girl presented like a live video call (`● LIVE · NOVA`). The scanner, predictions and scenes are the same as on `main`.
 >
 > - **3D avatar**: a VRM model rendered with three.js + three-vrm and restyled at runtime: black bob with a blue sheen, light-blue eyes, cyber earpieces, a forehead chip and a choker. She fades in once the model has loaded (`CONNECTING…` until then). She renders at ~30 fps to keep phones cool.
-> - **Emotions** (`nova/face.js`): a face rig mixes the model's brow, eye and mouth shapes into 18 expressions (smile, joy ^^, giggle, excited, surprised, shock, sad, pout, angry, smug, shy, love, thinking, sleepy, yawn, humming, fang grin, glassy hypnotic stare), each with body language (bounces, head shakes, shy looks down, sulky looks away) and anime signs drawn in code: ! ? ♥ ✦ ♪ sweat drop, anger mark, z, plus cheek blush.
+> - **Emotions** (`nova/face.js`): a face rig mixes the model's brow, eye and mouth shapes into 16 expressions (smile, joy ^^, giggle, excited, surprised, shock, pout, smug, shy, love, thinking, sleepy, yawn, humming, fang grin, glassy hypnotic stare), each with body language (nods, bounces, shy looks down, sulky looks away) and anime signs drawn in code: ! ? ♥ ✦ ♪ anger mark, z, plus cheek blush.
 > - **Feels like a call**: she breathes, makes small head movements, blinks (sometimes twice) and keeps eye contact while you tilt the phone; her hair swings with physics.
 > - **Idle**: while dreaming she glances around, tilts her head, winks, leans in, hums with her eyes half closed, and whispers out loud. Swipe to wake her: she startles, then smiles and nods. After 5 s without action she goes back to dreaming.
 > - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, then leans in for the trance: "look into my eyes", wide-open unblinking stare, irises glowing with the spiral.
@@ -53,7 +53,7 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `nova.js`: Nova, the 3D oracle (behaviour, expressions, lip-sync, moods); exports the `Nova` API that `app.js` drives
 - `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), the face rig and emotions (`face.js`), vendored three.js + three-vrm, and `CREDITS.md`
 - `tools/visemes.py`: regenerates `voice/visemes.json` from the clips (`python3 tools/visemes.py voice`; needs ffmpeg and numpy)
-- `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks), falling back to the browser voice for any text without a clip
+- `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks)
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 
@@ -68,10 +68,12 @@ Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 ### Device notes
 
 - **Sound on iPhone** is unlocked when you lift your finger at the end of the waking swipe or tap (iOS won't start audio from a long press). Audio plays even with the silent switch on (iOS 16.4+; older iOS uses a fallback).
-- **Voice** is pre-generated (Kokoro-82M, voice af_heart, lifted to a lighter anime tone), so it sounds the same on every phone. `voice/lines.json` maps each line's text to its clip; any text without a clip falls back to the phone's text-to-speech.
+- **Voice** is pre-generated (Kokoro-82M, voice af_heart, lifted to a lighter anime tone), so it sounds the same on every phone. `voice/lines.json` maps each line's text to its clip; text without a clip stays silent.
 - **Vibration** works on Android only; iOS doesn't expose it.
 - **Touch size and pressure** depend on what the browser reports. When they aren't available, the log shows `PRINT MASKED` or `(EST)`.
 
 ## Adding a prediction
 
-Add an entry to `PREDICTIONS` in `app.js` with `title`, `sector`, `text`, the accent colours, and a `scene` key. Then add that scene to `SCENES`: an object with `init()` and `draw(dt, t)`. Legendary entries go in `LEGENDARY`.
+Add an entry to `PREDICTIONS` in `app.js` with `id`, `title`, `text`, the accent colours, and a `scene` key. Then add that scene to `SCENES`: an object with `init()` and `draw(dt, t)`. Legendary entries go in `LEGENDARY`.
+
+Give it a mood in `LOOKS` (`nova.js`, keyed by `id`), and a voice clip: an mp3 in `voice/`, an entry in `voice/lines.json` (key = the spoken text `TITLE. text`, lowercased, letters and digits only), then rerun `tools/visemes.py` for its lip-sync track.

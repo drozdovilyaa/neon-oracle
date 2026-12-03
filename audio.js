@@ -1,6 +1,6 @@
 /* NEON ORACLE — audio: sfx, synthwave sequencer, oracle voice, mute.
  * Sfx and music are generated with WebAudio. Nova's lines are pre-generated neural-voice clips
- * (voice/*.mp3, Kokoro af_heart); text without a clip falls back to the browser's speechSynthesis.
+ * (voice/*.mp3, Kokoro af_heart) with offline lip-sync tracks; text without a clip stays silent.
  */
 (() => {
   'use strict';
@@ -33,13 +33,13 @@
   }
 
   /* ---------------- sfx ---------------- */
-  function tone(freq, dur, type = 'square', vol = 0.03, dest) {
+  function tone(freq, dur, type = 'square', vol = 0.03) {
     if (!ensure()) return;
     const t = ctx.currentTime, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.value = freq;
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g).connect(dest || sfxBus);
+    o.connect(g).connect(sfxBus);
     o.start(t); o.stop(t + dur + 0.02);
   }
 
@@ -135,7 +135,7 @@
   const CHORDS = [[57, 60, 64], [53, 57, 60], [60, 64, 67], [55, 59, 62]];
   const ROOTS = [33, 29, 36, 31];
   const ARP = [0, 1, 2, 3, 2, 1, 0, 3];
-  let seqTimer = 0, step = 0, nextT = 0, mode = 'off', delay = null, padNodes = [];
+  let seqTimer = 0, step = 0, nextT = 0, mode = 'off', delay = null;
 
   function voice(type, freq, t, dur, vol, cutoff, q = 1) {
     const o = ctx.createOscillator(), f = ctx.createBiquadFilter(), g = ctx.createGain();
@@ -245,23 +245,7 @@
   };
 
   /* ---------------- oracle voice ---------------- */
-  const synth = window.speechSynthesis;
-  let chosen = null;
-  function pickVoice() {
-    if (!synth) return null;
-    const vs = synth.getVoices().filter((v) => /^en/i.test(v.lang));
-    if (!vs.length) return null;
-    const prefer = ['Samantha', 'Ava', 'Karen', 'Moira', 'Tessa', 'Serena', 'Google UK English Female', 'Microsoft Aria', 'Microsoft Jenny', 'Microsoft Zira', 'Google US English'];
-    for (const name of prefer) { const v = vs.find((x) => x.name.includes(name)); if (v) return v; }
-    return vs[0];
-  }
-  if (synth) synth.onvoiceschanged = () => { chosen = pickVoice(); };
-
-  // Safari drops an utterance queued right after cancel(), and can garbage-collect a live
-  // utterance (so onend never fires) — so: only cancel when needed, wait a beat, keep a reference.
-  let liveUtterance = null;
-  const hooks = { speech() {}, word() {} };
-  const hooksExtra = { level() {} };
+  const hooks = { speech() {}, word() {}, level() {} };
 
   /* pre-generated clips: voice/lines.json maps normalised text → clip id */
   const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -305,7 +289,7 @@
   }
   function stopClip() { if (voiceSrc) { try { voiceSrc.stop(); } catch (e) { /* already stopped */ } } }
 
-  // plays a clip; resolves false if it can't (no clip / no running audio), so the caller can fall back
+  // plays a clip; returns false if there is none (or no audio at all)
   function playClip(text, onEnd, { gain = 1, soft = false } = {}) {
     const id = clipFor(text);
     if (!id || !ensure() || ctx.state === 'closed') return false;
@@ -316,7 +300,7 @@
       voiceGain.connect(analyser); analyser.connect(comp);
     }
     const token = ++playToken;
-    stopClip(); try { synth && synth.cancel(); } catch (e) { /* optional */ }
+    stopClip();
     decodeClip(id).then((buf) => {
       if (token !== playToken || muted) { onEnd && onEnd(); return; }
       const src = ctx.createBufferSource(); src.buffer = buf; src.connect(voiceGain);
@@ -327,61 +311,34 @@
       let last = 0, rising = true;
       const startAt = ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0); // when it is actually heard
       const tick = () => {
-        const l = voiceLevel(); hooksExtra.level(l, visemeAt(id, ctx.currentTime - startAt));
+        const l = voiceLevel(); hooks.level(l, visemeAt(id, ctx.currentTime - startAt));
         if (rising && l > 0.35 && l > last) { hooks.word(); rising = false; } else if (l < 0.15) rising = true; // syllable onsets
         last = l; levelRaf = requestAnimationFrame(tick);
       };
       levelRaf = requestAnimationFrame(tick);
       src.onended = () => {
-        cancelAnimationFrame(levelRaf); hooksExtra.level(0, null);
+        cancelAnimationFrame(levelRaf); hooks.level(0, null);
         if (voiceSrc === src) voiceSrc = null;
         hooks.speech(false); if (!soft) music.duck(false); onEnd && onEnd();
       };
       src.start();
-    }).catch(() => { if (token === playToken) speakSynth(text, onEnd, {}); });
+    }).catch(() => { if (token === playToken && onEnd) onEnd(); });
     return true;
   }
 
-  function speak(text, onEnd, opts = {}) {
-    if (muted) { onEnd && onEnd(); return; }
-    if (!clipIds) { // line list still loading: wait for it (briefly) rather than use the robotic voice
-      let done = false;
-      const go = () => { if (done) return; done = true; if (!muted && !playClip(text, onEnd)) speakSynth(text, onEnd, opts); };
-      manifest.then(go); setTimeout(go, 2500);
-      return;
-    }
-    if (playClip(text, onEnd)) return;
-    speakSynth(text, onEnd, opts);
+  function speak(text) {
+    if (muted) return;
+    const token = playToken;
+    manifest.then(() => { if (!muted && token === playToken) playClip(text); }); // the line list may still be loading
   }
-  // idle whispers: only with a clip, only if audio is already unlocked, never over other speech
+  // idle whispers: only if audio is already unlocked, never over other speech
   // returns true if the whisper is voiced; onEnd fires when the clip has finished (or was cut)
   function whisper(text, onEnd) {
-    if (muted || voiceSrc || (synth && synth.speaking) || !ctx || ctx.state !== 'running') return false;
+    if (muted || voiceSrc || !ctx || ctx.state !== 'running') return false;
     return playClip(text, onEnd, { gain: 0.6, soft: true });
   }
 
-  function speakSynth(text, onEnd, opts = {}) {
-    if (!synth || muted) { onEnd && onEnd(); return; }
-    const go = () => {
-      try {
-        chosen = chosen || pickVoice();
-        const u = new SpeechSynthesisUtterance(text.replace(/[—–]/g, ',').replace(/\.EXE/g, ' dot exe'));
-        if (chosen) { u.voice = chosen; u.lang = chosen.lang; }
-        u.rate = opts.rate || 0.92; u.pitch = opts.pitch || 1.1; u.volume = 1;
-        u.onstart = () => hooks.speech(true);
-        u.onboundary = () => hooks.word();
-        u.onend = u.onerror = () => { liveUtterance = null; hooks.speech(false); music.duck(false); onEnd && onEnd(); };
-        liveUtterance = u;
-        music.duck(true);
-        synth.speak(u);
-        if (synth.paused) synth.resume();
-      } catch (e) { onEnd && onEnd(); }
-    };
-    if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(go, 160); } else go();
-  }
-
-  // Call from a real tap/click. iOS ignores touchstart and long presses, so the app gets one
-  // tap up front (the Connect screen) and also calls this on later taps as a safety net.
+  // Call from a real tap/click (iOS ignores touchstart and long presses); the app calls it on every early gesture.
   let mediaEl = null;
   function unlock() {
     if (!ensure()) return;
@@ -412,15 +369,15 @@
     muted = m;
     try { localStorage.setItem(STORE_KEY, m ? '1' : '0'); } catch (e) { /* storage optional */ }
     if (out) out.gain.setTargetAtTime(m ? 0 : 1, ctx.currentTime, 0.05);
-    if (m) { playToken++; stopClip(); if (synth) synth.cancel(); }
+    if (m) { playToken++; stopClip(); }
   }
 
   window.NeonAudio = {
     unlock, tone, boom, fail, fanfare, powerUp, music, speak, whisper,
     set onSpeech(fn) { hooks.speech = fn; },
-    set onLevel(fn) { hooksExtra.level = fn; },
+    set onLevel(fn) { hooks.level = fn; },
     set onWord(fn) { hooks.word = fn; },
-    stopVoice() { playToken++; stopClip(); try { synth && synth.cancel(); } catch (e) { /* optional */ } },
+    stopVoice() { playToken++; stopClip(); },
     get muted() { return muted; },
     setMuted,
   };
