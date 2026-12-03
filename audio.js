@@ -354,9 +354,10 @@
     speakSynth(text, onEnd, opts);
   }
   // idle whispers: only with a clip, only if audio is already unlocked, never over other speech
-  function whisper(text) {
-    if (muted || voiceSrc || (synth && synth.speaking) || !ctx || ctx.state !== 'running') return;
-    playClip(text, null, { gain: 0.6, soft: true });
+  // returns true if the whisper is voiced; onEnd fires when the clip has finished (or was cut)
+  function whisper(text, onEnd) {
+    if (muted || voiceSrc || (synth && synth.speaking) || !ctx || ctx.state !== 'running') return false;
+    return playClip(text, onEnd, { gain: 0.6, soft: true });
   }
 
   function speakSynth(text, onEnd, opts = {}) {

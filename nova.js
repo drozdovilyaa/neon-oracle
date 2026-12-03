@@ -39,7 +39,16 @@ const ex = { happy: 0, surprised: 0, relaxed: 0 }, exT = { happy: 0.3, surprised
 let gaze = null, glance = null, glanceUntil = 0, scanP = 0, glow = 0, glowT = 0;
 let talking = false, voiceLvl = -1, level = 0, talkPulse = 0, sayUntil = 0;
 let shapes = null; const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, syl = { t: 0, open: false, k: 'aa', v: 0 };
-let blinkT = -1, nextBlink = 1800, winkUntil = 0, nextWhisper = 2500, beh = null, behT = 0, behDur = 0;
+let blinkT = -1, nextBlink = 1800, winkUntil = 0, beh = null, behT = 0, behDur = 0;
+// whispers: one gate for everything, well spaced, never the same line twice in a row
+let whisperOK = now() + 4000, lastWhisper = '';
+function tryWhisper(lines) {
+  if (mode !== 'dream' || now() < whisperOK) return false;
+  const line = pick(lines.filter((l) => l !== lastWhisper));
+  if (!onWhisper(line)) return false; // the app is still showing one
+  lastWhisper = line; whisperOK = now() + rand(12000, 18000);
+  return true;
+}
 const timers = [];
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 const clearLater = () => { timers.forEach(clearTimeout); timers.length = 0; };
@@ -52,7 +61,7 @@ for (const k in BASE) { col[k] = BASE[k].clone(); colT[k] = BASE[k].clone(); }
 
 function moodFor(m) {
   clearLater(); T.yaw = T.pitch = T.roll = T.zoom = T.eyeClose = T.lean = 0; gaze = null;
-  if (m === 'dream') { setEx({ happy: 0.3 }); nextWhisper = 2500; beh = null; }
+  if (m === 'dream') { setEx({ happy: 0.3 }); whisperOK = now() + 4000; beh = null; }
   if (m === 'awake') setEx({ happy: 0.45 });
   if (m === 'scan') { setEx({ relaxed: 0.2 }); T.pitch = 0.22; }
   if (m === 'absorb') { setEx({ surprised: 0.85 }); T.pitch = -0.1; T.zoom = 0.15; }
@@ -72,14 +81,14 @@ function applyLook() {
 
 // idle behaviours while she waits on the "call"
 const BEH = {
-  glance: { w: 2, dur: [1600, 2600], start() { glance = new THREE.Vector3(pick([-1, 1]) * rand(0.4, 0.7), rand(-0.1, 0.25), 0); glanceUntil = now() + 1300; T.yaw = glance.x * 0.25; } },
-  tilt: { w: 1.5, dur: [2000, 3200], start() { T.roll = pick([-1, 1]) * rand(0.08, 0.16); setEx({ happy: 0.45 }); } },
-  wink: { w: 1, dur: [1700, 2100], start() { winkUntil = now() + 380; setEx({ happy: 0.9 }); T.roll = -0.08; onWhisper(pick(['I SEE YOU', 'HI THERE', 'PSST… OVER HERE'])); } },
-  curious: { w: 1.1, dur: [2200, 3000], start() { const s = pick([-1, 1]); T.roll = s * 0.18; T.yaw = -s * 0.1; setEx({ surprised: 0.25, happy: 0.2 }); onWhisper(pick(['COME CLOSER', 'WHO ARE YOU?', "DON'T BE SHY"])); } },
-  peek: { w: 1, dur: [2400, 3200], start() { T.zoom = 0.28; T.lean = 1; T.pitch = 0.06; setEx({ happy: 0.6 }); onWhisper(pick(['HEY… ARE YOU THERE?', 'SWIPE, IF YOU DARE', "I'VE BEEN WAITING FOR YOU"])); }, end() { T.zoom = 0; T.lean = 0; T.pitch = 0; } },
-  hello: { w: 0.9, dur: [2000, 2400], start() { setEx({ happy: 0.95 }); S.nod = -0.8; onWhisper(pick(['HELLO? CAN YOU HEAR ME?', 'HI! OVER HERE!'])); } },
-  hum: { w: 1, dur: [3000, 4200], start() { setEx({ relaxed: 0.7 }); T.eyeClose = 0.5; }, end() { T.eyeClose = 0; } },
-  rest: { w: 1.4, dur: [1800, 3000], start() { setEx({ happy: 0.3 }); } },
+  glance: { w: 2, dur: [2600, 4000], start() { glance = new THREE.Vector3(pick([-1, 1]) * rand(0.4, 0.7), rand(-0.1, 0.25), 0); glanceUntil = now() + 1300; T.yaw = glance.x * 0.25; } },
+  tilt: { w: 1.5, dur: [3200, 4800], start() { T.roll = pick([-1, 1]) * rand(0.08, 0.16); setEx({ happy: 0.45 }); } },
+  wink: { w: 0.8, dur: [2600, 3400], start() { winkUntil = now() + 380; setEx({ happy: 0.9 }); T.roll = -0.08; tryWhisper(['I SEE YOU', 'HI THERE', 'PSST… OVER HERE']); } },
+  curious: { w: 1, dur: [3200, 4400], start() { const s = pick([-1, 1]); T.roll = s * 0.18; T.yaw = -s * 0.1; setEx({ surprised: 0.25, happy: 0.2 }); tryWhisper(['COME CLOSER', 'WHO ARE YOU?', "DON'T BE SHY"]); } },
+  peek: { w: 0.8, dur: [3400, 4600], start() { T.zoom = 0.28; T.lean = 1; T.pitch = 0.06; setEx({ happy: 0.6 }); tryWhisper(['HEY… ARE YOU THERE?', 'SWIPE, IF YOU DARE', "I'VE BEEN WAITING FOR YOU"]); }, end() { T.zoom = 0; T.lean = 0; T.pitch = 0; } },
+  hello: { w: 0.7, dur: [3000, 3800], start() { setEx({ happy: 0.95 }); S.nod = -0.8; tryWhisper(['HELLO? CAN YOU HEAR ME?', 'HI! OVER HERE!']); } },
+  hum: { w: 1, dur: [4500, 6500], start() { setEx({ relaxed: 0.7 }); T.eyeClose = 0.5; }, end() { T.eyeClose = 0; } },
+  rest: { w: 2.5, dur: [3000, 5000], start() { setEx({ happy: 0.3 }); } },
 };
 function nextBehaviour() {
   if (beh && BEH[beh].end) BEH[beh].end();
@@ -146,7 +155,7 @@ function update(dt, t) {
   // behaviour runs every frame so timings stay right even before the model is ready
   if (mode === 'dream') {
     behT += dt; if (!beh || behT > behDur) nextBehaviour();
-    if ((nextWhisper -= dt) <= 0) { nextWhisper = rand(7000, 11000); onWhisper(pick(WHISPERS)); }
+    if (now() > whisperOK && Math.random() < dt / 4000) tryWhisper(WHISPERS); // now and then, on her own
   }
   if (!vrm || !canvas.parentNode) return;
   acc += dt;

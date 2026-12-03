@@ -2,7 +2,7 @@
  * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796289481';
+import { Nova } from './nova.js?v=1796294116';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -934,16 +934,33 @@ import { Nova } from './nova.js?v=1796289481';
   const whisperEl = $('#whisper');
   let whisperTimer = 0, idleT = 0, lastLookT = 0;
 
-  function whisper(text) {
+  // one whisper at a time: the text stays exactly as long as her voice (or a reading time when silent)
+  let whispering = false, whisperToken = 0;
+  function endWhisper() {
+    whisperToken++; whispering = false;
     clearTimeout(whisperTimer);
+    whisperEl.classList.remove('show'); app.classList.remove('whispering');
+  }
+  function whisper(text) {
+    if (whispering || !app.classList.contains('dreaming')) return false;
+    whispering = true;
+    const my = ++whisperToken;
     whisperEl.textContent = text;
     whisperEl.style.top = `${hint.offsetTop - 6}px`; // speaks where the wake hint sits (hint hides meanwhile)
     whisperEl.classList.add('show');
     app.classList.add('whispering');
-    Nova.say(Math.min(2200, 300 + text.length * 70)); // her lips move with the words
-    whisperTimer = setTimeout(() => { whisperEl.classList.remove('show'); app.classList.remove('whispering'); }, 2600);
+    const shownAt = performance.now(), readMs = 1400 + text.length * 35; // long enough to read, even for short lines
+    const finish = () => {
+      if (my !== whisperToken) return;
+      clearTimeout(whisperTimer);
+      whisperTimer = setTimeout(() => { if (my === whisperToken) endWhisper(); }, Math.max(500, readMs - (performance.now() - shownAt)));
+    };
+    const voiced = Audio.whisper(text, finish);
+    if (!voiced) { const ms = Math.min(2400, 500 + text.length * 70); Nova.say(ms - 300); whisperTimer = setTimeout(finish, ms); }
+    else whisperTimer = setTimeout(finish, 6000); // safety net if the clip never reports its end
+    return true;
   }
-  Nova.init(novaEl, { onWhisper: (t) => { if (app.classList.contains('dreaming')) { whisper(t); Audio.whisper(t); } } });
+  Nova.init(novaEl, { onWhisper: whisper }); // Nova asks; returns whether she may (one at a time, only while dreaming)
   Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -962,9 +979,7 @@ import { Nova } from './nova.js?v=1796289481';
     idleT = 0;
     if (!app.classList.contains('dreaming')) return;
     app.classList.remove('dreaming');
-    clearTimeout(whisperTimer);
-    whisperEl.classList.remove('show');
-    app.classList.remove('whispering');
+    if (whispering) { endWhisper(); Audio.stopVoice(); } // voice and text go together
     hint.classList.remove('error');
     hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
     if (scene && 'intensity' in scene) scene.intensity = 1;
