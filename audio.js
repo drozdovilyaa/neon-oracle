@@ -266,7 +266,7 @@
   /* pre-generated clips: voice/lines.json maps normalised text → clip id */
   const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
   let clipIds = null; const clipData = new Map(), clipBuf = new Map();
-  fetch('voice/lines.json').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => {});
+  const manifest = fetch('voice/lines.json?v=2').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
   const clipFor = (text) => clipIds && clipIds[norm(text)];
   function fetchClip(id) {
     if (!clipData.has(id)) clipData.set(id, fetch(`voice/${id}.mp3?v=1`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }));
@@ -281,7 +281,8 @@
   }
   let prefetched = false;
   function prefetchClips() { // ~0.9 MB, one at a time so it never competes with the page
-    if (prefetched || !clipIds) return; prefetched = true;
+    if (prefetched) return; prefetched = true;
+    if (!clipIds) { manifest.then(() => { prefetched = false; prefetchClips(); }); return; }
     const ids = [...new Set(Object.values(clipIds))];
     const next = () => { const id = ids.shift(); if (id) fetchClip(id).catch(() => {}).then(() => setTimeout(next, 30)); };
     next();
@@ -299,7 +300,8 @@
   // plays a clip; resolves false if it can't (no clip / no running audio), so the caller can fall back
   function playClip(text, onEnd, { gain = 1, soft = false } = {}) {
     const id = clipFor(text);
-    if (!id || !ensure() || ctx.state !== 'running') return false;
+    if (!id || !ensure() || ctx.state === 'closed') return false;
+    if (ctx.state !== 'running') { try { ctx.resume(); } catch (e) { /* optional */ } }
     if (!analyser) {
       voiceGain = ctx.createGain(); analyser = ctx.createAnalyser(); analyser.fftSize = 512;
       levelBuf = new Uint8Array(analyser.fftSize);
@@ -333,6 +335,12 @@
 
   function speak(text, onEnd, opts = {}) {
     if (muted) { onEnd && onEnd(); return; }
+    if (!clipIds) { // line list still loading: wait for it (briefly) rather than use the robotic voice
+      let done = false;
+      const go = () => { if (done) return; done = true; if (!muted && !playClip(text, onEnd)) speakSynth(text, onEnd, opts); };
+      manifest.then(go); setTimeout(go, 2500);
+      return;
+    }
     if (playClip(text, onEnd)) return;
     speakSynth(text, onEnd, opts);
   }
