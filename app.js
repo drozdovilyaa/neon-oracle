@@ -9,6 +9,7 @@ import { startSenses, createTaps } from './senses.js?v=1796315325';
 import { createProgress } from './progress.js?v=1796315325';
 import { ALL, readout, choosePrediction } from './predictions.js?v=1796315325';
 import { createLayers } from './layers.js?v=1796315325';
+import { makeScenes } from './scenes.js?v=1796315325';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -215,11 +216,12 @@ import { createLayers } from './layers.js?v=1796315325';
       };
     },
 
-    home: () => rainScene({
+    // after the ending her rain turns warm (stage 3)
+    home: () => (progress.ended ? SCENES.dawn() : rainScene({
       chars: '01ABCDEF<>/\\=+*#░▒アイウエオカキクケコ'.split(''),
       colors: ['#00f0ff', '#ff2bd6', '#3a7bff', '#00f0ff'],
       alpha: 0.4, fadeA: 0.1,
-    }),
+    })),
 
     credits: () => rainScene({
       chars: '$¥€₿£¢₵0123456789'.split(''),
@@ -679,7 +681,11 @@ import { createLayers } from './layers.js?v=1796315325';
       },
     }),
   };
-
+  // ten new futures, SIGNAL BLEED, the ending and the dawn home after it
+  Object.assign(SCENES, makeScenes({
+    ctx, TAU, rand, clear, fade, W: () => W, H: () => H, FY,
+    layers: () => layers, found: () => progress.found,
+  }));
 
   let scene = null, sceneKey = '';
   function setScene(key) {

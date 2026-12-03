@@ -2,22 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLayers, LAYER_IDS } from '../../layers.js';
 
-// a canvas 2D context that records every globalAlpha set and accepts any drawing call
-function fakeCtx() {
-  const rec = { alphas: [], calls: 0 };
-  const state = { globalAlpha: 1, globalCompositeOperation: 'source-over', shadowBlur: 0, font: '', fillStyle: '', strokeStyle: '', lineWidth: 1 };
-  const grad = { addColorStop() {} };
-  const ctx = new Proxy(state, {
-    get(o, k) {
-      if (k in o) return o[k];
-      if (k === 'createLinearGradient' || k === 'createRadialGradient') return () => grad;
-      if (k === 'measureText') return () => ({ width: 10 });
-      return () => { rec.calls++; };
-    },
-    set(o, k, v) { if (k === 'globalAlpha') rec.alphas.push(v); o[k] = v; return true; },
-  });
-  return { ctx, rec, state };
-}
+import { fakeCtx } from './fakectx.mjs';
 const maxAlpha = (layers, t) => { const f = fakeCtx(); layers.draw(f.ctx, 390, 844, t); return Math.max(0, ...f.rec.alphas.filter((a) => a !== 1)); };
 
 test('ten layers, one per memory', () => {
