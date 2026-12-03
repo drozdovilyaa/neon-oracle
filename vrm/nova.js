@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './vendor/three-vrm.module.min.js';
-import { styleNova } from './style.js?v=1796278795';
+import { styleNova } from './style.js?v=1796279149';
 
 const DPR = Math.min(window.devicePixelRatio || 1, 1.5);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
@@ -86,26 +86,42 @@ function idleBehaviour(dt, t) {
   else { S.tYaw = 0; S.tPitch = 0; S.tRoll = 0; }
 }
 
-function speak(text) {
-  const done = () => { talking = false; };
-  if ('speechSynthesis' in window) {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const v = speechSynthesis.getVoices().find((x) => /Samantha|Ava|Karen|Google UK English Female|Aria|Jenny|Zira/.test(x.name));
-    if (v) u.voice = v;
-    u.rate = 0.95; u.pitch = 1.15;
-    u.onstart = () => { talking = true; };
-    u.onboundary = () => { talkPulse = 1; if (Math.random() < 0.3) S.nod = 0.5; };
-    u.onend = u.onerror = done;
-    speechSynthesis.speak(u);
+// Pre-generated voice (Kokoro neural TTS, Apache-2.0) played through Web Audio; the mouth follows the real loudness.
+const VOICES = ['af_heart', 'af_bella', 'af_sky', 'bf_emma', 'af_nicole'];
+let voiceIdx = 0, actx = null, analyser = null, level = 0, src = null;
+const clips = new Map(), lvlBuf = new Uint8Array(512);
+function audioCtx() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = actx.createAnalyser(); analyser.fftSize = 512; analyser.connect(actx.destination);
   }
-  sayUntil = performance.now() + Math.min(5000, 400 + text.length * 60); // fallback lip-sync if speech is unavailable
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+async function clip(url) {
+  if (!clips.has(url)) clips.set(url, fetch(url).then((r) => r.arrayBuffer()).then((b) => new Promise((ok, no) => audioCtx().decodeAudioData(b, ok, no))));
+  return clips.get(url);
+}
+async function speak() {
+  const ctx = audioCtx(); // created inside the tap, so iOS allows sound
+  const buf = await clip(`voice/greeting-${VOICES[voiceIdx]}.mp3`);
+  if (src) try { src.stop(); } catch (e) {}
+  src = ctx.createBufferSource(); src.buffer = buf; src.connect(analyser);
+  src.onended = () => { talking = false; };
+  talking = true; src.start();
+}
+function voiceLevel() {
+  if (!analyser || !talking) return 0;
+  analyser.getByteTimeDomainData(lvlBuf);
+  let sum = 0; for (let i = 0; i < lvlBuf.length; i++) { const v = (lvlBuf[i] - 128) / 128; sum += v * v; }
+  return Math.min(1, Math.sqrt(sum / lvlBuf.length) * 6);
 }
 
 document.querySelector('.bar').addEventListener('click', (e) => {
   const a = e.target.dataset.act; if (!a) return;
   requestTilt();
-  if (a === 'talk') speak("Hi, I'm Nova. Put your finger on the glass, and I'll tell you your future.");
+  if (a === 'talk') speak();
+  if (a === 'voice') { voiceIdx = (voiceIdx + 1) % VOICES.length; e.target.textContent = 'VOICE: ' + VOICES[voiceIdx].toUpperCase(); speak(); }
   if (a === 'happy' || a === 'surprised' || a === 'relaxed') {
     for (const k in exprT) exprT[k] = 0;
     exprT[a] = 1; S.nod = a === 'surprised' ? -0.8 : 0.4;
@@ -175,10 +191,11 @@ function loop(now) {
   // lip-sync: cycle through vowel shapes while speaking
   const em = vrm.expressionManager;
   talkPulse = Math.max(0, talkPulse - dt * 0.006);
+  level = ease(level, voiceLevel(), dt, 40);
   const speaking = talking || now < sayUntil;
   const vow = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
   if (speaking) {
-    const open = 0.25 + 0.5 * Math.abs(Math.sin(t * 0.019 + Math.sin(t * 0.0053) * 2)) + talkPulse * 0.3;
+    const open = analyser && talking ? level * 1.1 : 0.25 + 0.5 * Math.abs(Math.sin(t * 0.019 + Math.sin(t * 0.0053) * 2)) + talkPulse * 0.3;
     const keys = Object.keys(vow), k = keys[Math.floor(t / 140) % keys.length];
     vow[k] = clamp(open, 0, 1); vow.aa = Math.max(vow.aa, open * 0.4);
   }

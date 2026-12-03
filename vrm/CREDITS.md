@@ -4,4 +4,5 @@
 - **three.js** r180 (MIT): `vendor/three*.js`, `vendor/loaders`, `vendor/utils`. See `vendor/LICENSE-three.txt`.
 - **@pixiv/three-vrm** 3.6.1 (MIT): `vendor/three-vrm.module.min.js`. See `vendor/LICENSE-three-vrm.txt`.
 
-Nova's look (black shoulder-length hair, light-blue eyes, dark top, earpieces, choker, forehead chip, cheek trace, halo) is applied at runtime by `style.js`; the model file itself is unchanged.
+Nova's look (black shoulder-length hair, light-blue eyes, dark top, earpieces, choker, forehead chip, cheek trace) is applied at runtime by `style.js`; the model file itself is unchanged.
+- **Voice:** `voice/*.mp3` were generated offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0) via kokoro-js (Apache-2.0). Voices: af_heart, af_bella, af_sky, bf_emma, af_nicole.

@@ -1,5 +1,5 @@
 // Restyles the stock VRM sample into Nova: black bob with blue sheen, light-blue eyes, dark top with neon,
-// plus cyber earpieces, a choker, a cheek trace, a forehead chip and a floating halo — all done at runtime.
+// plus cyber earpieces, a choker, a cheek trace and a forehead chip — all done at runtime.
 import * as THREE from 'three';
 
 // colourise a texture by luminance: dark → lo, bright → hi (keeps the original shading and line art)
@@ -105,21 +105,12 @@ export function styleNova(vrm) {
     new THREE.Vector3(-0.036, 0.045, 0.082), new THREE.Vector3(-0.042, 0.03, 0.078), new THREE.Vector3(-0.042, 0.017, 0.076)]), 12, 0.0016, 6), ringMat);
   acc.add(trace);
 
-  // halo floating behind the head
-  const halo = new THREE.Group(); halo.position.set(0, 0.11, -0.14); acc.add(halo);
-  halo.add(new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.004, 8, 96), neon(0xffd36b)));
-  const inner = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.0022, 6, 96, Math.PI * 1.6), neon(0x00e5ff, 0.9)); halo.add(inner);
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2, tick = new THREE.Mesh(new THREE.BoxGeometry(0.003, i % 6 ? 0.012 : 0.024, 0.003), neon(0xffd36b));
-    tick.position.set(Math.cos(a) * 0.182, Math.sin(a) * 0.182, 0); tick.rotation.z = a - Math.PI / 2; halo.add(tick);
-  }
-
   // choker
   const choker = new THREE.Mesh(new THREE.TorusGeometry(0.047, 0.006, 8, 48), new THREE.MeshStandardMaterial({ color: 0x0a0a12, roughness: 0.4 }));
   choker.rotation.x = Math.PI / 2; choker.scale.set(1, 0.85, 1); choker.position.set(0, 0.035, 0.004); nAcc.add(choker);
   const gem = new THREE.Mesh(new THREE.TorusGeometry(0.007, 0.002, 6, 20), neon(0xff3355)); gem.position.set(0, 0.026, 0.046); nAcc.add(gem);
 
   return {
-    tick(t) { applyCut(); inner.rotation.z = t * 0.0004; halo.rotation.z = Math.sin(t * 0.0003) * 0.05; chip.material.opacity = 1; },
+    tick() { applyCut(); },
   };
 }
