@@ -2,7 +2,7 @@
  * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796286999';
+import { Nova } from './nova.js?v=1796289481';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -18,7 +18,6 @@ import { Nova } from './nova.js?v=1796286999';
   const pad = $('#pad');
   const hint = $('#hint');
   const log = $('#log');
-  const statusEl = $('#status');
   const ringFg = $('#ringFg');
 
   const now = new Date();
@@ -947,7 +946,7 @@ import { Nova } from './nova.js?v=1796286999';
   Nova.init(novaEl, { onWhisper: (t) => { if (app.classList.contains('dreaming')) { whisper(t); Audio.whisper(t); } } });
   Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
-  Audio.onLevel = (v) => Nova.voiceLevel(v);
+  Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
 
   const placeNova = (pos) => { novaEl.dataset.pos = pos; };
 
@@ -956,7 +955,6 @@ import { Nova } from './nova.js?v=1796286999';
     placeNova('dream');
     Nova.setMode('dream');
     hint.textContent = 'SWIPE TO WAKE NOVA';
-    setStatus('DREAMING');
     if (scene && 'intensity' in scene) scene.intensity = 0.45;
   }
 
@@ -969,7 +967,6 @@ import { Nova } from './nova.js?v=1796286999';
     app.classList.remove('whispering');
     hint.classList.remove('error');
     hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
-    setStatus('STANDBY');
     if (scene && 'intensity' in scene) scene.intensity = 1;
     placeNova('awake');
     Nova.setMode('awake');
@@ -1086,7 +1083,6 @@ import { Nova } from './nova.js?v=1796286999';
     app.dataset.state = s;
     document.body.classList.toggle('result', s === 'result' || s === 'trance');
   };
-  const setStatus = (s) => { statusEl.textContent = s; };
 
   function setProgress(p) {
     ringFg.style.strokeDashoffset = (RING_LEN * (1 - p)).toFixed(1);
@@ -1110,7 +1106,6 @@ import { Nova } from './nova.js?v=1796286999';
     hint.classList.remove('error');
     Nova.setMode('scan');
     setState('scanning');
-    setStatus('SCANNING');
     log.textContent = '';
     logIdx = 0; lastTick = 0;
     holdStart = performance.now();
@@ -1139,7 +1134,6 @@ import { Nova } from './nova.js?v=1796286999';
     if (app.dataset.state !== 'scanning') return;
     cancelAnimationFrame(holdRaf);
     setState('idle');
-    setStatus('SIGNAL LOST');
     hint.classList.add('error');
     hint.textContent = 'SIGNAL LOST — HOLD LONGER';
     pushLog('> ERR: CONTACT INTERRUPTED');
@@ -1159,7 +1153,6 @@ import { Nova } from './nova.js?v=1796286999';
       if (app.dataset.state !== 'idle') return;
       hint.classList.remove('error');
       hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
-      setStatus('STANDBY');
       log.textContent = '';
     }, 1800);
   }
@@ -1167,7 +1160,6 @@ import { Nova } from './nova.js?v=1796286999';
   async function completeScan() {
     const my = ++run;
     setState('decrypting');
-    setStatus('DECRYPTING');
     buzz([30, 60, 120]);
     beep(880, 0.12, 'triangle', 0.05);
     setTimeout(() => beep(1320, 0.18, 'triangle', 0.05), 120);
@@ -1203,7 +1195,6 @@ import { Nova } from './nova.js?v=1796286999';
     setState('trance');
     placeNova('trance');
     Nova.setMode('trance');
-    setStatus('TRANCE');
     Audio.music.start('trance');
     await wait(700);
     for (const line of TRANCE_LINES) {
@@ -1237,7 +1228,6 @@ import { Nova } from './nova.js?v=1796286999';
     placeNova('result');
     Nova.setMode('result');
     Nova.setLook(pred.legendary ? 'legendary' : pred.id);
-    setStatus(`SECTOR ${pred.sector}`);
     const idx = ALL.indexOf(pred) + 1;
     current.code = `PRX-${String(idx).padStart(3, '0')}-${(a.seed >>> 12).toString(36).toUpperCase().slice(-4).padStart(4, '0')}`;
     $('#pCode').textContent = current.code;
@@ -1288,7 +1278,6 @@ import { Nova } from './nova.js?v=1796286999';
     idleT = 0;
     log.textContent = '';
     if (message) {
-      setStatus('CONNECTION LOST');
       hint.classList.add('error');
       hint.textContent = message;
       clearTimeout(abortTimer);
@@ -1296,10 +1285,8 @@ import { Nova } from './nova.js?v=1796286999';
         if (app.dataset.state !== 'idle') return;
         hint.classList.remove('error');
         hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
-        setStatus('STANDBY');
       }, 2800);
     } else {
-      setStatus('STANDBY');
       hint.classList.remove('error');
       hint.textContent = 'PLACE YOUR FINGER ON THE SCANNER';
     }
@@ -1412,7 +1399,7 @@ import { Nova } from './nova.js?v=1796286999';
 
   // sound toggle
   const sndBtn = $('#snd');
-  const paintSnd = () => { sndBtn.textContent = Audio.muted ? 'SOUND OFF' : 'SOUND ON'; sndBtn.setAttribute('aria-pressed', String(!Audio.muted)); };
+  const paintSnd = () => { sndBtn.setAttribute('aria-pressed', String(!Audio.muted)); sndBtn.setAttribute('aria-label', Audio.muted ? 'Sound off' : 'Sound on'); };
   sndBtn.addEventListener('click', () => {
     Audio.unlock();
     Audio.setMuted(!Audio.muted);
@@ -1421,13 +1408,6 @@ import { Nova } from './nova.js?v=1796286999';
   });
   paintSnd();
 
-  // HUD clock
-  const clock = $('#clock');
-  setInterval(() => {
-    const d = new Date();
-    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
-    clock.textContent = window.innerWidth < 420 ? time : `${d.getFullYear()}.${pad2(d.getMonth() + 1)}.${pad2(d.getDate())} ${time}`;
-  }, 1000);
 
   /* ------------------------------------------------------------------ */
   /* Boot                                                                */

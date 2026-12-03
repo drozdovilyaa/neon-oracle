@@ -5,9 +5,9 @@
 > - **3D avatar**: a VRM model rendered with three.js + three-vrm and restyled at runtime: black bob with a blue sheen, light-blue eyes, cyber earpieces, a forehead chip and a choker. She fades in once the model has loaded (`CONNECTING…` until then). She renders at ~30 fps to keep phones cool.
 > - **Feels like a call**: she breathes, makes small head movements, blinks (sometimes twice) and keeps eye contact while you tilt the phone; her hair swings with physics.
 > - **Idle**: while dreaming she glances around, tilts her head, winks, leans in, hums with her eyes half closed, and whispers out loud. Swipe to wake her: she startles, then smiles and nods. After 5 s without action she goes back to dreaming.
-> - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, closes her eyes for the trance and speaks the mantra.
+> - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, then leans in for the trance: "look into my eyes", wide-open unblinking stare, irises glowing with the spiral.
 > - **Prediction**: her hair and eyes glow in the prediction's colour and she takes its mood (a wink for luck, a pulsing smile for health, humming for creativity…), then reads the prophecy aloud.
-> - **Voice**: every line is a pre-generated neural-voice clip (`voice/`); her mouth follows the clip's loudness.
+> - **Voice**: every line is a pre-generated neural-voice clip (`voice/`); her mouth follows a lip-sync track made from each clip (a/i/u/e/o mouth shapes, 30 per second).
 
 A cyberpunk fortune-telling demo. The oracle asks for your fingerprint; hold your finger on the scanner, watch the scan, and get a prediction for the year ahead. Each prediction has its own animation.
 
@@ -19,7 +19,7 @@ A cyberpunk fortune-telling demo. The oracle asks for your fingerprint; hold you
    - **Idle first**: the app opens in *dreaming* mode. Nova sits big in the centre and lives her own life (see above) and whispers. **Swipe** (or tap) to wake her and show the scanner. After **5 s** without any action she drifts back into dreaming. The first wake also unlocks sound, and Nova greets you.
 2. **Scan**: hold a finger on the pad for 3 seconds. Nova looks down at your finger as she reads you. The scan log shows **real readings from your touch**: contact size, pressure, tremor, local time. Let go early and you get `SIGNAL LOST`.
 3. **Absorption**: your fingerprint dissolves into particles that stream to Nova.
-4. **Trance**: Nova closes her eyes inside a hypnotic spiral with synthwave music and fading mantra lines. You can lift your finger once the scan is done.
+4. **Trance**: Nova stares into your eyes inside a hypnotic spiral with synthwave music and fading mantra lines. You can lift your finger once the scan is done.
 5. **Reveal**: a white flash, a shockwave, a glitch, and a bass hit. The prediction's own animation plays alone, then the card appears. Nova **reads the prophecy aloud** while it types.
 
 The prediction is derived from your reading (touch data + time), and the card shows your reading tags, e.g. `FINE PRINT · STEADY HAND · NIGHT-BORN`.
@@ -51,7 +51,8 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `app.js` (ES module): state machine, touch reading, fingerprint, overlay effects, and the 12 canvas scenes
 - `nova.js`: Nova, the 3D oracle (behaviour, expressions, lip-sync, moods); exports the `Nova` API that `app.js` drives
 - `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), vendored three.js + three-vrm, and `CREDITS.md`
-- `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip), falling back to the browser voice for any text without a clip
+- `tools/visemes.py`: regenerates `voice/visemes.json` from the clips (`python3 tools/visemes.py voice`; needs ffmpeg and numpy)
+- `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks), falling back to the browser voice for any text without a clip
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 

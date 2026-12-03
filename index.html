@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=1796286999">
+<link rel="stylesheet" href="style.css?v=1796289481">
 </head>
 <body>
 <canvas id="fx" aria-hidden="true"></canvas>
@@ -21,11 +21,13 @@
 
 <main id="app" data-state="idle">
   <header class="hud hud-top">
-    <span>NODE://NOVA-7</span>
-    <span class="hud-right">
-      <button class="hud-btn" id="snd" type="button" aria-pressed="true">SOUND ON</button>
-      <span id="clock">--</span>
-    </span>
+    <button class="hud-btn snd" id="snd" type="button" aria-label="Sound" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="spk" d="M3 9.5h4l5-4.5v14l-5-4.5H3z"/>
+        <path class="on" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>
+        <path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/>
+      </svg>
+    </button>
   </header>
 
   <div class="stage">
@@ -74,14 +76,10 @@
     </section>
   </div>
 
-  <footer class="hud hud-bottom">
-    <span>v0.1 // DEMO</span>
-    <span id="status">STANDBY</span>
-  </footer>
 </main>
 
-<script src="audio.js?v=1796286999"></script>
+<script src="audio.js?v=1796289481"></script>
 <script type="importmap">{ "imports": { "three": "./nova/vendor/three.module.min.js" } }</script>
-<script type="module" src="app.js?v=1796286999"></script>
+<script type="module" src="app.js?v=1796289481"></script>
 </body>
 </html>

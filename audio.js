@@ -267,6 +267,14 @@
   const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
   let clipIds = null; const clipData = new Map(), clipBuf = new Map();
   const manifest = fetch('voice/lines.json?v=3').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
+  // lip-sync tracks made offline from each clip (30 fps of aa/ih/ou/ee/oh mouth shapes, digits 0-9)
+  let visemes = null;
+  fetch('voice/visemes.json?v=1').then((r) => r.json()).then((v) => { visemes = v; }).catch(() => {});
+  function visemeAt(id, sec) {
+    const tr = visemes && visemes.clips[id]; if (!tr) return null;
+    const i = Math.floor(sec * visemes.fps) * 5; if (i < 0 || i + 5 > tr.length) return null;
+    const o = {}; visemes.keys.forEach((k, j) => { o[k] = (tr.charCodeAt(i + j) - 48) / 9; }); return o;
+  }
   const clipFor = (text) => clipIds && clipIds[norm(text)];
   function fetchClip(id) {
     if (!clipData.has(id)) clipData.set(id, fetch(`voice/${id}.mp3?v=2`).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); }));
@@ -317,14 +325,15 @@
       if (!soft) music.duck(true);
       hooks.speech(true);
       let last = 0, rising = true;
+      const startAt = ctx.currentTime + (ctx.outputLatency || ctx.baseLatency || 0); // when it is actually heard
       const tick = () => {
-        const l = voiceLevel(); hooksExtra.level(l);
+        const l = voiceLevel(); hooksExtra.level(l, visemeAt(id, ctx.currentTime - startAt));
         if (rising && l > 0.35 && l > last) { hooks.word(); rising = false; } else if (l < 0.15) rising = true; // syllable onsets
         last = l; levelRaf = requestAnimationFrame(tick);
       };
       levelRaf = requestAnimationFrame(tick);
       src.onended = () => {
-        cancelAnimationFrame(levelRaf); hooksExtra.level(0);
+        cancelAnimationFrame(levelRaf); hooksExtra.level(0, null);
         if (voiceSrc === src) voiceSrc = null;
         hooks.speech(false); if (!soft) music.duck(false); onEnd && onEnd();
       };

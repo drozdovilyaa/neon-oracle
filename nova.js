@@ -38,6 +38,7 @@ const T = { yaw: 0, pitch: 0, roll: 0, tiltX: 0, tiltY: 0, zoom: 0, eyeClose: 0,
 const ex = { happy: 0, surprised: 0, relaxed: 0 }, exT = { happy: 0.3, surprised: 0, relaxed: 0 };
 let gaze = null, glance = null, glanceUntil = 0, scanP = 0, glow = 0, glowT = 0;
 let talking = false, voiceLvl = -1, level = 0, talkPulse = 0, sayUntil = 0;
+let shapes = null; const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, syl = { t: 0, open: false, k: 'aa', v: 0 };
 let blinkT = -1, nextBlink = 1800, winkUntil = 0, nextWhisper = 2500, beh = null, behT = 0, behDur = 0;
 const timers = [];
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
@@ -55,7 +56,9 @@ function moodFor(m) {
   if (m === 'awake') setEx({ happy: 0.45 });
   if (m === 'scan') { setEx({ relaxed: 0.2 }); T.pitch = 0.22; }
   if (m === 'absorb') { setEx({ surprised: 0.85 }); T.pitch = -0.1; T.zoom = 0.15; }
-  if (m === 'trance') { setEx({ relaxed: 0.7 }); T.eyeClose = 0.82; T.pitch = -0.05; T.zoom = 0.1; }
+  // "look into my eyes": wide-open, unblinking stare, leaning in, irises glowing with the spiral
+  if (m === 'trance') { setEx({ surprised: 0.12, happy: 0.1 }); T.pitch = -0.03; T.zoom = 0.3; colT.iris.set('#7ff6ff'); colT.rim.set('#ff4fd8'); glowT = 0.6; }
+  else if (m !== 'result') { colT.iris.copy(BASE.iris); colT.rim.copy(BASE.rim); }
   if (m === 'result') applyLook();
 }
 function applyLook() {
@@ -156,7 +159,7 @@ function render(dt, t) {
   resize();
   if (mode === 'dream' && beh === 'hum') T.roll = Math.sin(t * 0.0021) * 0.08;
   else if (mode === 'scan') { exT.surprised = scanP * 0.45; T.pitch = 0.22 + Math.sin(t * 0.003) * 0.03; }
-  else if (mode === 'trance') T.roll = Math.sin(t * 0.0009) * 0.06;
+  else if (mode === 'trance') { T.roll = Math.sin(t * 0.0009) * 0.05; glowT = 0.45 + 0.35 * Math.sin(t * 0.004); }
   else if (mode === 'result' && look) {
     const L = LOOKS[look];
     if (L.happyPulse) exT.happy = (t % 5000) < 1400 ? 1 : 0.5;
@@ -196,21 +199,31 @@ function render(dt, t) {
   bone('chest').rotation.x = breath * 0.015;
   bone('leftShoulder').rotation.z = breath * 0.02; bone('rightShoulder').rotation.z = -breath * 0.02;
 
-  // blink (sometimes double), wink, closed eyes in trance
+  // blink (sometimes double), wink, half-closed eyes while humming
   let blink = 0;
   if (blinkT >= 0) { blinkT += dt; blink = Math.sin(Math.PI * Math.min(1, blinkT / 180)); if (blinkT >= 180) { blinkT = -1; nextBlink = Math.random() < 0.2 ? 150 : rand(2000, 5500); } }
-  else if ((nextBlink -= dt) <= 0) blinkT = 0;
+  else if (mode !== 'trance' && (nextBlink -= dt) <= 0) blinkT = 0; // no blinking while she hypnotises you
   const wink = now() < winkUntil ? 1 : 0;
 
-  // mouth: the voice clip's loudness when one plays, else synthetic visemes
+  // mouth: shapes from the clip's lip-sync track; loudness only if there is no track;
+  // otherwise (phone voice / silent whisper) a syllable generator
   talkPulse = Math.max(0, talkPulse - dt * 0.006);
   level = ease(level, Math.max(0, voiceLvl), dt, 40);
-  const vow = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
+  const tgt = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
   if (talking || now() < sayUntil) {
-    const open = voiceLvl >= 0 ? level * 1.1 : 0.25 + 0.5 * Math.abs(Math.sin(t * 0.019 + Math.sin(t * 0.0053) * 2)) + talkPulse * 0.3;
-    const ks = Object.keys(vow), k = ks[Math.floor(t / 140) % ks.length];
-    vow[k] = clamp(open, 0, 1); vow.aa = Math.max(vow.aa, open * 0.4);
+    if (voiceLvl >= 0 && shapes) { for (const k in tgt) tgt[k] = Math.min(1, shapes[k] * 1.15); }
+    else if (voiceLvl >= 0) { tgt.aa = level * 0.8; tgt.oh = level * 0.3; }
+    else {
+      if ((syl.t -= dt) <= 0) { // open on a vowel, then a short close between syllables
+        syl.open = !syl.open || Math.random() < 0.15;
+        syl.t = syl.open ? rand(90, 170) : rand(40, 80);
+        if (syl.open) { syl.k = pick(['aa', 'aa', 'oh', 'ee', 'ih', 'ou']); syl.v = rand(0.35, 0.85) + talkPulse * 0.2; }
+      }
+      if (syl.open) tgt[syl.k] = Math.min(1, syl.v);
+    }
   }
+  for (const k in mouth) mouth[k] = ease(mouth[k], tgt[k], dt, tgt[k] > mouth[k] ? 30 : 55); // open fast, close a bit slower
+  const vow = mouth;
   const em = vrm.expressionManager;
   for (const k in vow) em.setValue(k, vow[k]);
   const smileDamp = Math.max(...Object.values(vow)) * 0.6; // a big smile fights with open vowels
@@ -264,8 +277,8 @@ export const Nova = {
   setTilt(x, y) { T.tiltX = clamp(x); T.tiltY = clamp(y); },
   setScanProgress(p) { scanP = p; },
   setGlow(v) { glowT = v; },
-  talk(on) { talking = on; if (!on) voiceLvl = -1; },
-  voiceLevel(v) { voiceLvl = talking ? v : -1; },
+  talk(on) { talking = on; if (!on) { voiceLvl = -1; shapes = null; } },
+  voiceLevel(v, sh) { voiceLvl = talking ? v : -1; shapes = talking ? sh : null; }, // sh: {aa, ih, ou, ee, oh} from the clip's lip-sync track
   wordPulse() { talkPulse = 1; if (Math.random() < 0.3) S.nod = 0.4; },
   say(ms) { sayUntil = now() + ms; }, // lips move without sound (whispers when audio is off)
   // mood + colours for a prediction (null = back to her default self)
