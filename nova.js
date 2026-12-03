@@ -100,7 +100,7 @@ function nextBehaviour() {
 
 /* ---------------- 3D scene ---------------- */
 let renderer = null, canvas = null, scene = null, camera = null, vrm = null, styled = null;
-let headY = 1.4, lookTarget = null, hairMats = [], irisMats = [], W = 0, H = 0;
+let headY = 1.4, hairTop = 1.6, lookTarget = null, hairMats = [], irisMats = [], W = 0, H = 0;
 
 function resize() {
   const w = root.offsetWidth, h = root.offsetHeight; if (!w || !h || (w === W && h === H)) return;
@@ -133,6 +133,10 @@ async function load() {
   v.update(0);
   headY = v.humanoid.getRawBoneNode('head').getWorldPosition(new THREE.Vector3()).y + 0.06;
   lookTarget = new THREE.Object3D(); scene.add(lookTarget); v.lookAt.target = lookTarget;
+  // top of her hair (skinned bounds), so the camera can always keep it in frame
+  const box = new THREE.Box3();
+  v.scene.traverse((o) => { if (o.isMesh && [].concat(o.material).some((m) => /HAIR/.test(m.name))) { o.updateMatrixWorld(true); box.expandByObject(o, true); } });
+  if (!box.isEmpty()) hairTop = box.max.y;
   v.scene.traverse((o) => { if (!o.isMesh) return; (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => {
     if (/HAIR/.test(m.name) && !hairMats.includes(m)) hairMats.push(m);
     if (/EyeIris/.test(m.name) && !irisMats.includes(m)) irisMats.push(m);
@@ -186,10 +190,12 @@ function render(dt, t) {
   glow = ease(glow, glowT, dt, 300); if (glowT > 0) glowT = Math.max(0, glowT - dt * 0.0006);
   for (const k in col) col[k].lerp(colT[k], 1 - Math.exp(-dt / 400));
 
-  // camera: video-call framing (eyes a little above the middle); the phone's tilt moves it, she keeps eye contact
-  const dist = 1.4 - S.zoom * 0.45;
-  camera.position.set(S.tiltX * 0.12, headY - 0.04 - S.tiltY * 0.06, dist);
-  camera.lookAt(0, headY - 0.1 + S.zoom * 0.04, 0);
+  // camera: video-call framing. The top edge always sits a margin above her hair (never cropped);
+  // leaning in only shows less of her shoulders. The phone's tilt slides the camera; she keeps eye contact.
+  const dist = 1.5 - S.zoom * 0.45, half = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const cy = hairTop + 0.09 - half; // view centre so that the frame's top = hair top + margin
+  camera.position.set(S.tiltX * 0.12, cy + S.tiltY * 0.02, dist);
+  camera.lookAt(S.tiltX * 0.03, cy + S.tiltY * 0.02, 0);
 
   // eyes: on you, on a point of the screen, glancing away, or down at your finger
   lookTarget.position.copy(camera.position);

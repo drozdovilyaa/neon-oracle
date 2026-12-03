@@ -2,7 +2,7 @@
  * Flow: idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796294116';
+import { Nova } from './nova.js?v=1796294264';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
