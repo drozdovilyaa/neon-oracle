@@ -189,3 +189,30 @@ test('coming home from a long reading does not count as stillness', () => {
   w.run(40000);
   assert.ok(p.has('window'), 'after 40 s of real stillness');
 });
+
+/* ---- stage 3: the ending ---- */
+const REACH7 = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair']; // without mic and motion
+const none = () => ({ motion: false, cam: false, mic: false });
+
+test('unreachable: voice/room7/ceiling with no mic and no motion; empty with all senses', () => {
+  let w = world({ progress: prog(['window']), avail: none });
+  assert.deepEqual(w.mind.unreachable().sort(), ['ceiling', 'room7', 'voice']);
+  w = world({ progress: prog(['window']), avail: () => all });
+  assert.deepEqual(w.mind.unreachable(), []);
+});
+test('endingReady only when every reachable memory is found', () => {
+  assert.equal(world({ progress: prog(REACH7), avail: none }).mind.endingReady(), true);
+  assert.equal(world({ progress: prog(REACH7.slice(0, 6)), avail: none }).mind.endingReady(), false);
+  assert.equal(world({ progress: prog(REACH7), avail: () => all }).mind.endingReady(), false);
+  const ten = ['window', 'kai', 'blackout', 'dark', 'voice', 'wave', 'room7', 'name', 'chair', 'ceiling'];
+  assert.equal(world({ progress: prog(ten), avail: () => all }).mind.endingReady(), true);
+  assert.equal(world({ avail: none }).mind.endingReady(), false, 'no progress: never');
+});
+test('endingReady false once ended; no hints after the ending', () => {
+  const p = prog(REACH7); p.setEnded();
+  const w = world({ progress: p, avail: none });
+  assert.equal(w.mind.endingReady(), false);
+  w.mind.setMode('idle'); w.mind.event({ type: 'greeted' }); w.run(20 * 60000, 500);
+  const hintTexts = new Set(MEMORIES.flatMap((m) => [...m.hints, ...(m.altHints || [])]).map((u) => u.text));
+  assert.ok(!w.says().some((x) => hintTexts.has(x.text)));
+});

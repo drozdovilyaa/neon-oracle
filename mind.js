@@ -219,7 +219,7 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
       if (!S.speaking && t >= askAt) { askAt = 0; perform(story.PERMISSION.ask); actor.ask(); }
       return;
     }
-    if (progress && S.greeted && t - S.lastInput >= STILL && progress.canUnlock('window')) { found('window'); return; }
+    if (progress && !progress.ended && S.greeted && t - S.lastInput >= STILL && progress.canUnlock('window')) { found('window'); return; }
     if (storyQ) { // a story plays step by step, each after the previous line has finished
       if (!S.speaking && t >= storyQ.nextAt) {
         const q = storyQ, step = q.steps[q.i++];
@@ -230,7 +230,7 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
     }
     if (S.speaking) return;
     const quietFor = t - S.lastSpoke;
-    if (progress && S.greeted && quietFor >= GAP && t - S.lastHint >= HINT_EVERY
+    if (progress && !progress.ended && S.greeted && quietFor >= GAP && t - S.lastHint >= HINT_EVERY
       && ((S.hintAt && t >= S.hintAt) || t - S.dryFrom >= HINT_DRY)) {
       S.hintAt = 0; S.lastHint = t;
       if (hint()) return;
@@ -256,6 +256,12 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
   return {
     event, tick, setMode,
     unlock: (id) => found(id, true), // debug: skips the unlock order
+    // memories this device can never reach (no mic, no motion…): the ending tells them instead
+    unreachable: () => (progress && story.MEMORIES ? story.MEMORIES.filter((m) => !progress.has(m.id) && !route(m.id)).map((m) => m.id) : []),
+    endingReady() {
+      if (!progress || progress.ended || !story.MEMORIES) return false;
+      return story.MEMORIES.every((m) => progress.has(m.id) || !route(m.id));
+    },
     get state() {
       return { ...S, mood: { ...S.mood }, story: storyQ ? storyQ.i : null, found: progress ? progress.found : [],
         focus: memSeq || memQ.length ? 'memory' : askAt ? 'ask' : storyQ ? 'story' : 'quiet' };
