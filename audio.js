@@ -250,10 +250,10 @@
   /* pre-generated clips: voice/lines.json maps normalised text → clip id */
   const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]/g, '');
   let clipIds = null; const clipData = new Map(), clipBuf = new Map();
-  const manifest = fetch('voice/lines.json?v=3').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
+  const manifest = fetch('voice/lines.json?v=4').then((r) => r.json()).then((m) => { clipIds = m; }).catch(() => { clipIds = {}; });
   // lip-sync tracks made offline from each clip (30 fps of aa/ih/ou/ee/oh mouth shapes, digits 0-9)
   let visemes = null;
-  fetch('voice/visemes.json?v=1').then((r) => r.json()).then((v) => { visemes = v; }).catch(() => {});
+  fetch('voice/visemes.json?v=2').then((r) => r.json()).then((v) => { visemes = v; }).catch(() => {});
   function visemeAt(id, sec) {
     const tr = visemes && visemes.clips[id]; if (!tr) return null;
     const i = Math.floor(sec * visemes.fps) * 5; if (i < 0 || i + 5 > tr.length) return null;
