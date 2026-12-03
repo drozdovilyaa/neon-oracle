@@ -41,9 +41,23 @@ The prediction is derived from your reading (touch data + time).
 | SIGNAL MESH | node network with travelling pulses, "YOU" at the centre |
 | HYPERJUMP | hyperspace warp starfield |
 | FREQUENCY SHIFT | audio spectrum "voice print" + waveform |
+| CHROME BLOOM | neon flowers on circuit-trace stems |
+| NIGHT MARKET | swaying lanterns, striped stalls, drifting prices |
+| DATA TIDE | waves of 0/1 glyphs under a moon |
+| SKYLINE ASCENT | an elevator rising past city floors, a floor counter |
+| GHOST PROTOCOL | a silhouette dissolving into particles |
+| LOW ORBIT | a planet rim at dawn, a satellite on its orbit |
+| INSERT COIN | falling blocks, a paddle and ball, blinking INSERT COIN |
+| KOI STREAM | koi circling a neon pond, ripples |
+| ACID RAIN, CLEAR SKY | rain on glass that clears to stars |
+| MASTER KEY | a rotating wireframe key, rings opening |
 | ★ LEGENDARY (3 variants) | golden god-rays, sacred geometry, rising motes |
 
 The same prediction never comes up twice in a row.
+
+**SIGNAL BLEED**: once you have found 3, 6 and 9 of her memories, a reading can glitch (1 in 4) into one of her own: red glyph rain torn open on the layers she remembers. Each of the three is seen once.
+
+**Her own future**: when every memory this device can reach is found, the next reading is hers: *MIA // HER OWN FUTURE*. The room dissolves into a dawn sky, and the memories your phone could never reach (no mic, no motion sensor…) are told on the card instead. After it the home rain turns warm, and she greets you by her real name. `START OVER` on that card forgets everything.
 
 ## Tech
 
@@ -51,7 +65,9 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 
 - `index.html`: markup
 - `style.css`: neon styling, glitch text, scanner pad, card
-- `app.js` (ES module): state machine, touch reading, fingerprint, overlay effects, and the 12 canvas scenes
+- `app.js` (ES module): state machine, touch reading, fingerprint, overlay effects, and the original canvas scenes
+- `predictions.js`: every prediction, legendary, bleed and the ending as data, and how the next one is chosen
+- `scenes.js`: the ten newer scenes, SIGNAL BLEED, the ending's dawn and the warm home after it
 - `nova.js`: Nova, the 3D oracle (behaviour, expressions, lip-sync, moods); exports the `Nova` API that `app.js` drives
 - `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), the face rig and emotions (`face.js`), vendored three.js + three-vrm, and `CREDITS.md`
 - `tools/visemes.py`: regenerates `voice/visemes.json` from the clips (`python3 tools/visemes.py voice`; needs ffmpeg and numpy)
@@ -66,14 +82,14 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 
-Tests: `npm test` (unit tests: mind, memories, progress, layers, senses, story, voice coverage) and the browser tests in
-`tests/e2e/` (`node tests/e2e/stage2.cjs`, `stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`; Playwright + Chromium).
+Tests: `npm test` (unit tests: mind, memories, progress, layers, scenes, predictions, senses, story, voice coverage) and the browser tests in
+`tests/e2e/` (`node tests/e2e/stage2.cjs`, `stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`; Playwright + Chromium).
 
 ### URL switches
 
 | Parameter | Effect |
 |---|---|
-| `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock` |
+| `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock`, `garden`, `market`, `tide`, `ascent`, `ghost`, `orbit`, `arcade`, `koi`, `rain`, `key`, `bleed1`…`bleed3`, `mia` (the ending; does not change progress) |
 | `?legendary=1` | force the next reading to be legendary |
 | `?idle=<seconds>` | how long without action before Nova goes back to dreaming (default 5) |
 | `?debug=1` | panel with her mind state and live sensor values, buttons to fire any reaction or unlock any memory, a progress reset, and switches for motion and mic + camera |
@@ -88,6 +104,6 @@ Tests: `npm test` (unit tests: mind, memories, progress, layers, senses, story, 
 
 ## Adding a prediction
 
-Add an entry to `PREDICTIONS` in `app.js` with `id`, `title`, `text`, the accent colours, and a `scene` key. Then add that scene to `SCENES`: an object with `init()` and `draw(dt, t)`. Legendary entries go in `LEGENDARY`.
+Add an entry to `PREDICTIONS` in `predictions.js` with `id`, `title`, `text`, the accent colours, and a `scene` key. Then add that scene in `scenes.js` (`makeScenes`): an object with `init()` and `draw(dt, t)`. Legendary entries go in `LEGENDARY`.
 
 Give it a mood in `LOOKS` (`nova.js`, keyed by `id`), and a voice clip: an mp3 in `voice/`, an entry in `voice/lines.json` (key = the spoken text `TITLE. text`, lowercased, letters and digits only), then rerun `tools/visemes.py` for its lip-sync track.
