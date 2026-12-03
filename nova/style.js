@@ -49,9 +49,11 @@ const neon = (color, opacity = 1) => new THREE.MeshBasicMaterial({ color, transp
 
 export function styleNova(vrm) {
   // --- colours ---
+  const hairMats = [];
   eachMaterial(vrm, (m) => {
     const n = m.name;
     if (/HAIR/.test(n)) {
+      hairMats.push(m);
       swap(m, 'hair', '#06050c', '#8fa2e0', { gamma: 2.4, keepBright: 2 });
       if (m.parametricRimColorFactor) { m.parametricRimColorFactor.set(0.05, 0.35, 0.6); m.parametricRimFresnelPowerFactor = 5; m.parametricRimLiftFactor = 0; }
       if (m.shadeColorFactor) m.shadeColorFactor.set(0.35, 0.4, 0.7);
@@ -110,6 +112,7 @@ export function styleNova(vrm) {
 
   return {
     tick() { applyCut(); },
+    hairMats, // nova.js warms their rim colour as memories are found
     head: acc, // upright group on the head bone (x right, y up, z forward): for blush and emote signs
   };
 }

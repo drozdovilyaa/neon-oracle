@@ -338,6 +338,13 @@
     return playClip(text, onEnd, soft ? { gain: 0.6, soft: true } : { gain: 0.9 });
   }
 
+  // a memory comes back: a soft two-note bell
+  function chime() {
+    if (muted || !ensure()) return;
+    tone(880, 0.6, 'sine', 0.025);
+    setTimeout(() => tone(1320, 0.7, 'sine', 0.018), 120);
+  }
+
   // radio static: tapping her earpiece
   function crackle() {
     if (!ensure()) return;
@@ -384,7 +391,7 @@
   }
 
   window.NeonAudio = {
-    unlock, tone, boom, fail, fanfare, powerUp, crackle, music, speak, line,
+    unlock, tone, boom, fail, fanfare, powerUp, crackle, chime, music, speak, line,
     context: ensure, // the AudioContext (senses.js reads the microphone through it)
     get speaking() { return !!voiceSrc; },
     set onSpeech(fn) { hooks.speech = fn; },

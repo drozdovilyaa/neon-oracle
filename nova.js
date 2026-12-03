@@ -147,6 +147,14 @@ const REGIONS = [
 
 /* ---------------- 3D scene ---------------- */
 let renderer = null, canvas = null, scene = null, camera = null, vrm = null, styled = null;
+// hair rim colour: cool blue → warm as memories come back (0..1)
+const RIM_COOL = [0.05, 0.35, 0.6], RIM_WARM = [0.6, 0.38, 0.5];
+let warmth = 0;
+function applyWarmth() {
+  if (!styled) return;
+  const c = RIM_COOL.map((v, i) => v + (RIM_WARM[i] - v) * warmth);
+  for (const m of styled.hairMats) if (m.parametricRimColorFactor) m.parametricRimColorFactor.setRGB(c[0], c[1], c[2]);
+}
 let headY = 1.4, hairTop = 1.6, hipsY = 0, lookTarget = null, hairMats = [], irisMats = [], W = 0, H = 0;
 
 function resize() {
@@ -177,6 +185,7 @@ async function load() {
   bone('leftUpperArm').rotation.z = -1.2; bone('rightUpperArm').rotation.z = 1.2; // arms down from the T-pose
   bone('leftLowerArm').rotation.z = -0.15; bone('rightLowerArm').rotation.z = 0.15;
   styled = styleNova(v);
+  applyWarmth();
   hipsY = bone('hips').position.y;
   face = createFace(v, styled.head);
   pendingSigns.splice(0).forEach((k) => face.emote(k));
@@ -350,6 +359,8 @@ export const Nova = {
   // listen, calm, smug, shy, love, thinking, realize, sleepy, yawn, hum, fang
   feel,
   // resting face (mind.js sets it from her mood)
+  setWarmth(k) { warmth = Math.max(0, Math.min(1, k)); applyWarmth(); },
+  get warmth() { return warmth; },
   setBase(f, amt = 1) { if (mode === 'dream' || mode === 'awake') setBase(f, amt); },
   // glance, tilt, wave, turnAway {ms}, blink, lookUp {off}, closeEyes {ms}, leanIn, coverEars, crackle, sign <kind>
   act: doAct,
