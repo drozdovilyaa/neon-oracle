@@ -2,15 +2,15 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796319962';
-import { createMind } from './mind.js?v=1796319962';
-import * as story from './story.js?v=1796319962';
-import { startSenses, createTaps } from './senses.js?v=1796319962';
-import { createProgress } from './progress.js?v=1796319962';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796319962';
-import { createLayers } from './layers.js?v=1796319962';
-import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796318174';
-import { makeScenes } from './scenes.js?v=1796319962';
+import { Nova } from './nova.js?v=1796325416';
+import { createMind } from './mind.js?v=1796325416';
+import * as story from './story.js?v=1796325416';
+import { startSenses, createTaps } from './senses.js?v=1796325416';
+import { createProgress } from './progress.js?v=1796325416';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796325416';
+import { createLayers } from './layers.js?v=1796325416';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796325416';
+import { makeScenes } from './scenes.js?v=1796325416';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -965,7 +965,7 @@ import { makeScenes } from './scenes.js?v=1796319962';
   };
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796319962').then((m) => m.startDebug({ mind, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796325416').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);

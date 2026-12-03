@@ -1,5 +1,5 @@
 // ?debug=1: a panel with Nova's mind state, live sensor values, and buttons that fire any event.
-import { REACTIONS, MEMORIES } from './story.js?v=1796319962';
+import { REACTIONS, MEMORIES } from './story.js?v=1796325416';
 
 export function startDebug({ mind, senses, progress }) {
   const el = document.createElement('div');

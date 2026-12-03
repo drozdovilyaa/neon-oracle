@@ -76,14 +76,15 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `story.js`: everything she says and how she reacts, as data
 - `progress.js`: what a visitor has found, kept across visits, and the order memories unlock in
 - `layers.js`: the ten background layers her memories paint over the glyph rain
+- `voice-plan.js`: every line she can say, in the order the clips load (a starter pack, then reactions and hints, memories, stories, predictions)
 - `debug.js`: the `?debug=1` panel
 - `tools/voice/`: renders voice clips for new lines (see its README)
 - `audio.js`: WebAudio synthwave sequencer, sound effects, mute (remembered), and Nova's voice: pre-generated clips in `voice/` (Kokoro-82M, Apache-2.0, voice af_heart; `voice/lines.json` maps text → clip, `voice/visemes.json` holds the lip-sync tracks)
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 
-Tests: `npm test` (unit tests: mind, memories, progress, layers, scenes, predictions, senses, story, voice coverage) and the browser tests in
-`tests/e2e/` (`node tests/e2e/stage2.cjs`, `stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`; Playwright + Chromium).
+Tests: `npm test` (unit tests: mind, memories, progress, layers, scenes, predictions, senses, story, voice plan, voice coverage) and the browser tests in
+`tests/e2e/` (`node tests/e2e/stage2.cjs`, `stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`, `stage4.cjs`; Playwright + Chromium).
 
 ### URL switches
 
@@ -99,6 +100,7 @@ Tests: `npm test` (unit tests: mind, memories, progress, layers, scenes, predict
 
 - **Sound on iPhone** is unlocked when you lift your finger at the end of the waking swipe or tap (iOS won't start audio from a long press). Audio plays even with the silent switch on (iOS 16.4+; older iOS uses a fallback).
 - **Voice** is pre-generated (Kokoro-82M, voice af_heart, lifted to a lighter anime tone), so it sounds the same on every phone. `voice/lines.json` maps each line's text to its clip; text without a clip stays silent.
+- **Loading**: an `ESTABLISHING LINK n%` screen shows until her model, the line lists and a starter pack of about ten clips (greetings, the permission question, her first memory, a few taps) are in, for 0.4 s at least and 25 s at most (a model that fails gives `NO SIGNAL` and the scanner still works). Every other clip then downloads one at a time in story order: reactions and hints, memories, stories, predictions. A line whose clip hasn't arrived yet shows with her lips moving silently; its voice never starts late.
 - **Vibration** works on Android only; iOS doesn't expose it.
 - **Touch size and pressure** depend on what the browser reports. When they aren't available, the log shows `PRINT MASKED` or `(EST)`.
 
