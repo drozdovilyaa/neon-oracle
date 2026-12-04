@@ -1,8 +1,9 @@
 // fake world for mind tests: clock, seeded rand, an actor that records and finishes lines after `lineMs` (or never)
 import { createMind } from '../../mind.js';
+import { createDirector } from '../../director.js';
 import * as story from '../../story.js';
 
-export function world({ lineMs = 1500, hour = 14, progress, avail, canAsk } = {}) {
+export function world({ lineMs = 1500, hour = 14, progress, avail = () => ({ cam: true, motion: true }) } = {}) {
   let t = 0, seed = 7;
   const rand = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   const log = [], pending = [];
@@ -15,8 +16,10 @@ export function world({ lineMs = 1500, hour = 14, progress, avail, canAsk } = {}
     discover(id) { log.push({ k: 'discover', id, t }); },
     chime() { log.push({ k: 'chime', t }); },
     ask() { log.push({ k: 'ask', t }); },
+    prompt(text) { log.push({ k: 'prompt', text, t }); },
   };
-  const mind = createMind({ actor, story, now: () => t, rand, hour: () => hour, progress, avail, canAsk });
+  const director = progress ? createDirector({ chapters: story.CHAPTERS, progress, now: () => t, rand, avail }) : null;
+  const mind = createMind({ actor, story, now: () => t, rand, hour: () => hour, progress, director });
   const run = (ms, step = 100) => {
     for (let e = 0; e < ms; e += step) {
       t += step;
@@ -26,5 +29,5 @@ export function world({ lineMs = 1500, hour = 14, progress, avail, canAsk } = {}
   };
   // the display cut every line in progress (a scan started): onDone({ cut: true })
   const cut = () => { for (const p of pending.splice(0)) p.onDone && p.onDone({ cut: true }); };
-  return { mind, log, run, cut, at: () => t, says: () => log.filter((x) => x.k === 'say') };
+  return { mind, director, log, run, cut, at: () => t, says: () => log.filter((x) => x.k === 'say') };
 }
