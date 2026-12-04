@@ -108,7 +108,7 @@ test('small talk still happens before the greeting', () => {
 });
 test('prompt shown with H3 and cleared on progress', () => {
   const { w } = at('kai');
-  w.run(31000);
+  w.run(56000);
   const p = w.log.filter((x) => x.k === 'prompt');
   assert.equal(p.at(-1).text, CHAPTERS[idx('kai')].prompt);
   w.mind.event({ type: 'pat' }); w.run(500);
@@ -134,7 +134,7 @@ test('away (tab hidden): senses do not complete chapters, she stays silent, resu
   w.mind.event({ type: 'left' });
   w.mind.event({ type: 'pat' }); w.run(120000);
   assert.equal(w.says().length, n); assert.deepEqual(progress.found, []);
-  w.mind.event({ type: 'back' }); w.run(16000);
+  w.mind.event({ type: 'back' }); w.run(26000);
   assert.ok(w.says().length > n, 'hints again after back');
 });
 test('skipped and forcedPrediction pass through from the director', () => {

@@ -73,26 +73,41 @@ test('taps: a 300 ms hair tap does not count toward pat', () => {
 });
 
 
-test('cam detector: dark after 4 s, no wave events ever', () => {
-  let c = createCamDetector(), out = [];
-  for (let t = 0; t <= 4000; t += 100) out.push(c.feed(0.03, t));
-  assert.equal(out.filter(Boolean).join(), 'dark');
-  c = createCamDetector(); out = [];
-  for (let t = 0; t <= 3900; t += 100) out.push(c.feed(0.03, t));
-  out.push(c.feed(0.4, 4000));
-  assert.ok(!out.some(Boolean), 'uncovered before 4 s: nothing');
-  c = createCamDetector(); out = [];
-  for (let i = 0; i < 40; i++) out.push(c.feed(i % 2 ? 0.2 : 0.6, i * 100)); // a room with people moving, lights flickering
-  assert.ok(!out.some(Boolean), out.join());
+// feed(lum, t, std): mean luminance and its spread over the frame (0..1), ten frames a second
+const cover = (c, frames) => frames.map(([lum, std, t]) => c.feed(lum, t, std)).filter(Boolean);
+const run = (from, to, lum, std) => { const out = []; for (let t = from; t < to; t += 100) out.push([typeof lum === 'function' ? lum(t) : lum, std, t]); return out; };
+test('cam: a finger on a real phone lens: not black (red glow, auto-exposure brightens it), but flat and much darker → dark in 1.5 s', () => {
+  const c = createCamDetector();
+  const room = run(0, 3000, 0.45, 0.2); // a lit room
+  const finger = run(3000, 6000, (t) => 0.12 + (t - 3000) / 3000 * 0.2, 0.02); // red glow, exposure climbing 0.12 → 0.32
+  const got = [...room, ...finger].map(([l, s, t]) => [c.feed(l, t, s), t]).filter(([e]) => e);
+  assert.equal(got.length, 1, JSON.stringify(got));
+  assert.equal(got[0][0], 'dark');
+  assert.ok(got[0][1] >= 4500 && got[0][1] <= 4700, 'about 1.5 s after covering: ' + got[0][1]);
 });
-
+test('cam: pitch black → dark, whatever the noise', () => {
+  assert.deepEqual(cover(createCamDetector(), run(0, 1600, 0.02, 0.08)), ['dark']);
+});
+test('cam: once per cover; uncover and cover again → dark again', () => {
+  const c = createCamDetector();
+  const got = cover(c, [...run(0, 2000, 0.45, 0.2), ...run(2000, 6000, 0.1, 0.02), ...run(6000, 8000, 0.45, 0.2), ...run(8000, 10000, 0.1, 0.02)]);
+  assert.deepEqual(got, ['dark', 'dark']);
+});
+test('cam: no dark for a short cover, a dim but busy room, a plain wall, or flickering people', () => {
+  assert.deepEqual(cover(createCamDetector(), [...run(0, 2000, 0.45, 0.2), ...run(2000, 3300, 0.1, 0.02), ...run(3300, 5000, 0.45, 0.2)]), [], 'covered 1.3 s');
+  assert.deepEqual(cover(createCamDetector(), run(0, 8000, 0.12, 0.15)), [], 'a dim room with things in it');
+  assert.deepEqual(cover(createCamDetector(), run(0, 8000, 0.4, 0.02)), [], 'pointed at a plain wall: flat but not darker');
+  assert.deepEqual(cover(createCamDetector(), run(0, 8000, (t) => ((t / 100) % 2 ? 0.2 : 0.6), 0.2)), [], 'people moving, lights flickering');
+});
 test('frameStats on synthetic frames', () => {
   const w = 8, h = 4, black = new Uint8Array(w * h);
   assert.equal(frameStats(null, black, w, h).lum, 0);
+  assert.equal(frameStats(null, black, w, h).std, 0, 'a flat frame has no spread');
   const a = new Uint8Array(w * h), b = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) { a[y * w + 1] = 255; b[y * w + 6] = 255; } // a bright column moved right
   const s = frameStats(a, b, w, h);
   assert.ok(s.energy > 0);
+  assert.ok(Math.abs(s.std - Math.sqrt(0.125 * 0.875)) < 1e-9, 'one column in eight lit: std ' + s.std);
   assert.ok(s.cx > 0.3 && s.cx < 0.7, 'centroid between the old and new spot');
   const still = frameStats(b, b, w, h);
   assert.equal(still.energy, 0); assert.equal(still.cx, null);

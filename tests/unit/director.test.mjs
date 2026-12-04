@@ -71,29 +71,32 @@ test('chapter opener after the breather, not before', () => {
   w.run(4200);
   assert.ok(w.says().includes(ch('kai').opener.text), 'within 12 s');
 });
-test('ladder: H2 at +15 s, H3 + prompt at +30 s, then alternate every 30 s', () => {
+test('ladder: H2 at +25 s, H3 + prompt at +55 s, then one every 90 s, four spoken hints at most', () => {
   const w = atOption('kai'), k = ch('kai'), t0 = w.beats.find((b) => b.say)?.t;
   assert.equal(w.says()[0], k.opener.text);
-  w.run(15100);
+  w.run(24800); assert.equal(w.says().length, 1, 'quiet for 25 s after the opener');
+  w.run(300);
   assert.equal(w.says()[1], k.hints[0].text);
   assert.ok(!w.beats.at(-1).prompt, 'no prompt with H2');
-  w.run(15000);
+  w.run(30000);
   assert.equal(w.says()[2], k.hints[1].text);
   assert.equal(w.beats.at(-1).prompt, k.prompt);
-  w.run(30000); assert.equal(w.says()[3], k.hints[0].text);
-  w.run(30000); assert.equal(w.says()[4], k.hints[1].text);
+  w.run(90000); assert.equal(w.says()[3], k.hints[0].text);
+  w.run(90000); assert.equal(w.says()[4], k.hints[1].text);
+  w.run(600000); assert.equal(w.says().length, 5, 'then she stops hinting: the on-screen prompt stays');
   const ts = w.beats.filter((b) => b.say).map((b) => b.t - t0);
-  assert.deepEqual(ts.map((x) => Math.round(x / 1000)), [0, 15, 30, 60, 90]);
+  assert.deepEqual(ts.map((x) => Math.round(x / 1000)), [0, 25, 55, 145, 235]);
+  assert.equal(w.d.state.prompt, k.prompt, 'prompt still up');
 });
 test('ladder waits while speaking', () => {
   const w = atOption('kai');
-  w.run(20000, { speaking: true });
+  w.run(26000, { speaking: true });
   assert.equal(w.says().length, 1);
   w.run(100); assert.equal(w.says().length, 2, 'H2 right after she stops');
 });
 test('reactions don\'t reset the ladder', () => {
   const w = atOption('kai');
-  for (let i = 0; i < 14; i++) { w.d.event({ type: 'tap:nose' }); w.run(1000); }
+  for (let i = 0; i < 24; i++) { w.d.event({ type: 'tap:nose' }); w.run(1000); }
   w.run(1200);
   assert.equal(w.says()[1], ch('kai').hints[0].text);
 });
@@ -138,7 +141,7 @@ test('hidden tab pauses the ladder', () => {
   const w = atOption('kai');
   w.run(5000); w.d.event({ type: 'left' }); w.run(60000);
   assert.equal(w.says().length, 1, 'nothing while hidden');
-  w.d.event({ type: 'back' }); w.run(14900);
+  w.d.event({ type: 'back' }); w.run(24900);
   assert.equal(w.says().length, 1, 'no burst on return');
   w.run(200); assert.equal(w.says()[1], ch('kai').hints[0].text);
 });
@@ -148,7 +151,7 @@ test('returned counts only in chapter 5', () => {
 });
 test('no camera: noCam hints, coverEyes completes chapter 2', () => {
   const w = atOption('blackout', { cam: false, media: 'declined' }), b = ch('blackout');
-  w.run(30100);
+  w.run(55100);
   assert.deepEqual(w.says().slice(1), b.hintsNoCam.map((h) => h.text));
   assert.equal(w.beats.filter((x) => x.prompt).at(-1).prompt, b.promptNoCam);
   assert.deepEqual(w.d.event({ type: 'coverEyes' }), { memory: 'blackout' });

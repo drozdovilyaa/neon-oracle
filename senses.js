@@ -100,29 +100,39 @@ export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, sp
   };
 }
 
-// camera luminance → 'dark' once the lens has been covered for darkMs. Motion in the picture means nothing: only a
-// covered lens is deliberate enough to count.
-export function createCamDetector({ dark = 0.06, darkMs = 4000, cooldown = 4000 } = {}) {
-  let darkSince = null, darkSent = false, last = -Infinity;
+// camera frames → 'dark' once the lens has been covered for holdMs. A phone never sees black through a finger: light
+// glows red through it and auto-exposure brightens the picture again within a second or two. What a covered lens
+// does give is a flat picture (out of focus, no edges: std of luminance under `flat`) much darker than the room was
+// (`drop` of the running baseline); once that starts it lasts while the picture stays flat, however bright the
+// exposure climbs. A really black frame counts on its own. Motion in the picture means nothing.
+export function createCamDetector({ black = 0.04, flat = 0.05, drop = 0.6, holdMs = 1500 } = {}) {
+  let base = null, since = null, sent = false;
   return {
-    feed(lum, t) {
-      if (lum >= dark) { darkSince = null; darkSent = false; return null; }
-      if (darkSince === null) darkSince = t;
-      if (darkSent || t - darkSince < darkMs || t - last < cooldown) return null;
-      darkSent = true; last = t;
+    feed(lum, t, std = 1) {
+      const covering = since !== null && std < flat && lum < (base ?? 1) * 0.9;
+      const covered = lum < black || covering || (std < flat && base !== null && lum < base * drop);
+      if (!covered) {
+        since = null; sent = false;
+        base = base === null ? lum : base * 0.9 + lum * 0.1;
+        return null;
+      }
+      if (since === null) since = t;
+      if (sent || t - since < holdMs) return null;
+      sent = true;
       return 'dark';
     },
   };
 }
 
-// grayscale frames (0..255) → mean luminance, share of changed pixels, horizontal centre of the change
+// grayscale frames (0..255) → mean luminance and its spread (std), share of changed pixels, horizontal centre of the change
 export function frameStats(prev, gray, w, h) {
-  let sum = 0, n = 0, sx = 0;
+  let sum = 0, sq = 0, n = 0, sx = 0;
   for (let i = 0; i < gray.length; i++) {
-    sum += gray[i];
+    sum += gray[i]; sq += gray[i] * gray[i];
     if (prev && Math.abs(gray[i] - prev[i]) > 25) { n++; sx += i % w; }
   }
-  return { lum: sum / gray.length / 255, energy: n / (w * h), cx: n ? (sx / n + 0.5) / w : null };
+  const lum = sum / gray.length / 255, std = Math.sqrt(Math.max(0, sq / gray.length / 65025 - lum * lum));
+  return { lum, std, energy: n / (w * h), cx: n ? (sx / n + 0.5) / w : null };
 }
 
 /* ---------------- browser wiring ---------------- */
@@ -230,8 +240,9 @@ export function startSenses({ emit, getMode, now = () => performance.now(),
       media.g.drawImage(media.video, 0, 0, 64, 48);
       const px = media.g.getImageData(0, 0, 64, 48).data, gray = new Uint8Array(64 * 48);
       for (let i = 0; i < gray.length; i++) gray[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0;
-      values.lum = frameStats(null, gray, 64, 48).lum;
-      const ev = cam.feed(values.lum, t); if (ev) emit({ type: ev });
+      const st = frameStats(null, gray, 64, 48);
+      values.lum = st.lum; values.std = st.std;
+      const ev = cam.feed(st.lum, t, st.std); if (ev) emit({ type: ev });
     }
   }
 

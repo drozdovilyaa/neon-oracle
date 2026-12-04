@@ -1,13 +1,14 @@
 // Nova's story director: where you are in Mia's story and what she needs from you next (spec 2026-12-04 §6).
 // It reads the chapter script (story.CHAPTERS), decides which events complete the open chapter, and paces the hint
-// ladder: the opener, then H2 at +15 s, H3 and the on-screen prompt at +30 s, then H2 and H3 every 30 s. mind.js
+// ladder: the opener, then H2 at +25 s, H3 and the on-screen prompt at +55 s, then H2 and H3 once more 90 s apart;
+// after four spoken hints she stops nagging and only the prompt stays on screen. mind.js
 // asks it for the next beat on every tick and forwards every event; the mind tells the memories.
 // Pure: clock, randomness and the available senses are injected (tests/unit/director.test.mjs).
 
 const ASK_AFTER_GREET = 10000; // prologue: the stillness ask, if no reading started by then
 const STILL = 8000; // prologue: this long without a touch after the ask
 const RESUME_OPENER = 3000; // a returning visitor hears the chapter opener this long after the greeting
-const H2_AT = 15000, LADDER_EVERY = 30000; // H2 at +15 s, H3 at +30 s, then one every 30 s
+const H2_AT = 25000, H3_AFTER = 30000, LADDER_EVERY = 90000, MAX_HINTS = 4; // spoken hints per chapter
 const BREATHER = [8000, 12000]; // after a memory, before the next opener
 const QUIET = new Set(['greeted', 'left', 'back', 'media', 'readingStarted', 'readingDone']); // not touches
 
@@ -98,9 +99,9 @@ export function createDirector({ chapters, progress, now, rand = Math.random, av
     }
     // phase 'option': the camera ask right after the opener, then the ladder
     if (camAsk) { camAsk = false; camAsked = true; return { askCamera: true }; }
-    if (t < nextHintAt) return null;
+    if (rung >= MAX_HINTS || t < nextHintAt) return null;
     rung++;
-    nextHintAt = t + (rung === 1 ? H2_AT : LADDER_EVERY);
+    nextHintAt = t + (rung === 1 ? H3_AFTER : LADDER_EVERY);
     const h = hintsOf(c)[(rung - 1) % 2];
     if (rung >= 2) prompt = promptOf(c);
     return say(h, rung >= 2 ? { prompt } : {});

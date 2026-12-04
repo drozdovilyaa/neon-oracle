@@ -57,7 +57,7 @@ The same prediction never comes up twice in a row.
 
 ## Her story
 
-The whole story takes about 6–10 minutes (6 min 20 s for a player who acts after her second hint each time) and is meant to stay under 15. Each memory is a few lines, then a short breather, then the next chapter opens with a line from her. If you do nothing she hints: a second hint after 15 s, a third with the on-screen prompt after 30 s, then one every 30 s. Leaving and coming back (or a reading) never sets off a burst of hints.
+The whole story takes about 6–10 minutes (about 7 min for a player who acts after her second hint each time) and is meant to stay under 15. Each memory is a few lines, then a short breather, then the next chapter opens with a line from her. If you do nothing she hints, gently: a second hint after 25 s, a third with the on-screen prompt after 55 s, then two more 90 s apart, and then she lets you be (the prompt stays on screen). Leaving and coming back (or a reading) never sets off a burst of hints.
 
 | Chapter | She wants | Option A → memory | Option B → memory |
 |---|---|---|---|
@@ -72,7 +72,7 @@ The whole story takes about 6–10 minutes (6 min 20 s for a player who acts aft
 
 Phone motion also counts where there is a sensor (never hinted): shaking it hard 3× in chapter 2, laying it flat or face down in chapter 4.
 
-**The camera** is asked for once, when chapter 2 opens (`LET HER SEE`); it is only used to tell when the lens is covered. Declined, her eyes stand in for the lens.
+**The camera** is asked for once, when chapter 2 opens (`LET HER SEE`); it is only used to tell when the lens is covered: about 1.5 s of a flat picture much darker than the room (a finger glows red and the exposure climbs, so it never has to be black). `?debug=1` shows the live `lum` and `std`. Declined, her eyes stand in for the lens.
 
 **Drawing**: once she is awake (or dreaming after the first greeting), draw one stroke anywhere except the scanner and buttons. A recognised heart, star or circle flashes magenta; the shape you drew is kept and painted into its memory's background layer. A near miss gets a nudge from her, only when that shape is what the chapter wants.
 
