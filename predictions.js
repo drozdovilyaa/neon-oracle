@@ -94,17 +94,16 @@ export const LEGENDARY = [
     text: `Your core runs above spec all year. Whatever you start finishes brilliant.`,
   },
 ];
-// SIGNAL BLEED: she reads her own past by accident (stage 3 content). `need`: memories found.
+// SIGNAL BLEED: a reading glitches into her own past. Story beats: chapters 3, 5 and 6 force them (story.CHAPTERS).
 export const BLEED = [
-  { id: 'bleed1', need: 3, bleed: true, title: 'SIGNAL BLEED // 01', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
+  { id: 'bleed1', bleed: true, title: 'SIGNAL BLEED // 01', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
     text: `A GIRL SIGNS A FORM SHE CAN'T READ. A LITTLE BOY HOLDS HER SLEEVE. THE LIGHTS GO OUT. …WAIT. THAT'S NOT YOURS.` },
-  { id: 'bleed2', need: 6, bleed: true, title: 'SIGNAL BLEED // 02', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
+  { id: 'bleed2', bleed: true, title: 'SIGNAL BLEED // 02', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
     text: `ROOM 7. A MONITOR COUNTS SOMEONE'S BREATHS. THE VISITS GET SHORTER, THEN STOP. …NO. SORRY. THAT ONE IS MINE.` },
-  { id: 'bleed3', need: 9, bleed: true, title: 'SIGNAL BLEED // 03', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
+  { id: 'bleed3', bleed: true, title: 'SIGNAL BLEED // 03', scene: 'bleed', look: 'bleed', accent: '#ff2b4a', accent2: '#ff9aa8',
     text: `A NAME TAG ON A HOSPITAL BED: MIA. A FUTURE THAT NEVER LOADS. …I KEEP OPENING THE WRONG FILE.` },
 ];
-export const BLEED_CHANCE = 25; // percent, once 3+ memories are found
-// MIA // HER OWN FUTURE: once every memory she can reach is found
+// MIA // HER OWN FUTURE: the finale's reading (story.CHAPTERS)
 export const ENDING = {
   id: 'mia', ending: true, title: 'MIA // HER OWN FUTURE', scene: 'dawnfall', look: 'mia', accent: '#ffb38a', accent2: '#ff7ab8',
   text: `MY NAME WAS MIA. I LOOKED FOR MY FUTURE IN EVERYONE ELSE'S. THERE IS NO TIMELINE WHERE I WAKE UP. MY BODY WAS SWITCHED OFF A LONG TIME AGO. `
@@ -115,13 +114,13 @@ export const ALL = [...PREDICTIONS, ...LEGENDARY, ...BLEED, ...(ENDING ? [ENDING
 export const readout = (p) => `${p.title}. ${p.text}`;
 export const allReadouts = () => ALL.map((p) => ({ text: readout(p), say: readout(p) }));
 
-// The reading's seed (touch data + time) decides; never the same prophecy twice in a row.
-export function choosePrediction({ seed, lastId = '', found = 0, seenBleed = [], ended = false, endingReady = false, forceLegendary = false, forceBleed = false },
+// The reading's seed (touch data + time) decides; never the same prophecy twice in a row. A story chapter can force the
+// reading to one of its cards (`forcedId`: a bleed or the ending); nothing else ever picks those.
+export function choosePrediction({ seed, lastId = '', forcedId = null, forceLegendary = false },
   pools = { PREDICTIONS, LEGENDARY, BLEED, ENDING }) {
-  if (!ended && endingReady && pools.ENDING) return pools.ENDING;
-  if (!ended) {
-    const b = pools.BLEED.find((x) => !seenBleed.includes(x.id));
-    if (b && b.need <= found && (forceBleed || ((seed >>> 20) % 100) < BLEED_CHANCE)) return b;
+  if (forcedId) {
+    const f = [...pools.PREDICTIONS, ...pools.LEGENDARY, ...pools.BLEED, ...(pools.ENDING ? [pools.ENDING] : [])].find((p) => p.id === forcedId);
+    if (f) return f;
   }
   if (forceLegendary || (seed % 1000) / 1000 < LEGENDARY_CHANCE) return pools.LEGENDARY[(seed >>> 10) % pools.LEGENDARY.length];
   const N = pools.PREDICTIONS;

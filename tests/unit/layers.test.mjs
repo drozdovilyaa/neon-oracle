@@ -1,12 +1,29 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLayers, LAYER_IDS } from '../../layers.js';
+import { MEMORIES } from '../../story.js';
 
 import { fakeCtx } from './fakectx.mjs';
 const maxAlpha = (layers, t) => { const f = fakeCtx(); layers.draw(f.ctx, 390, 844, t); return Math.max(0, ...f.rec.alphas.filter((a) => a !== 1)); };
 
-test('ten layers, one per memory', () => {
-  assert.deepEqual(LAYER_IDS, ['window', 'kai', 'blackout', 'dark', 'voice', 'wave', 'room7', 'name', 'chair', 'ceiling']);
+test('every MEMORIES id has a painter, and only those', () => {
+  assert.deepEqual([...LAYER_IDS].sort(), MEMORIES.map((m) => m.id).sort());
+});
+test('heart painter draws the stored points', () => {
+  const pts = [{ x: 0.1, y: 0.1 }, { x: 0.9, y: 0.2 }, { x: 0.5, y: 0.9 }];
+  const l = createLayers(); l.set(['heart'], { heart: pts });
+  const f = fakeCtx(); l.draw(f.ctx, 400, 800, 3000);
+  const mine = createLayers(); mine.set(['heart']);
+  const g = fakeCtx(); mine.draw(g.ctx, 400, 800, 3000);
+  assert.ok(f.rec.calls > 0 && g.rec.calls > 0, 'both draw');
+  assert.equal(f.rec.lineTo, pts.length - 1, 'one segment per stored point');
+  assert.ok(g.rec.lineTo > pts.length, 'the default heart has its own points');
+});
+test('add with a shape paints that shape', () => {
+  const pts = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const l = createLayers(); l.add('stars', 0, pts);
+  const f = fakeCtx(); l.draw(f.ctx, 400, 800, 3000);
+  assert.ok(f.rec.lineTo >= pts.length - 1);
 });
 test('each layer draws without throwing and never sets globalAlpha above 0.25', () => {
   for (const id of LAYER_IDS) {
