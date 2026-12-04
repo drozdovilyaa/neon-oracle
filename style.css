@@ -170,6 +170,8 @@ body:has(#app[data-state="result"]) #fx { opacity: .5; }
 /* ---------- dreaming (idle attract mode) ---------- */
 :where(.screen-home > *) { transition: opacity .8s ease; }
 .dreaming .screen-home > h1, .dreaming .subtitle, .dreaming .pad, .dreaming .log { opacity: 0; pointer-events: none; }
+/* under the loading screen: the scanner stays hidden from the first paint (she wakes into it later) */
+.booting .screen-home > h1, .booting .subtitle, .booting .pad, .booting .log, .booting .hint { opacity: 0; transition: none; }
 .dreaming .hint { opacity: .55; font-size: clamp(12px, 3.4vw, 14px); }
 .line {
   position: absolute; left: 16px; right: 16px; top: 74%;

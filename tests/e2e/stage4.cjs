@@ -74,10 +74,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const h = await open('?test=1&reset=1', { waitReady: false }); const { page } = h;
     const seen = [];
     for (let i = 0; i < 900 && !(await bootGone(page)); i++) { seen.push(await bootText(page)); await page.waitForTimeout(100); }
+    // while the screen fades out, the scanner must already be hidden (she is dreaming underneath)
+    let padShown = 0;
+    for (let i = 0; i < 40; i++) {
+      const v = await page.evaluate(() => { const b = document.querySelector('#boot'); return { boot: getComputedStyle(b).display === 'none' ? 0 : +getComputedStyle(b).opacity, pad: +getComputedStyle(document.querySelector('#pad')).opacity }; });
+      if (v.boot < 1 && v.pad > 0) padShown = Math.max(padShown, v.pad);
+      await page.waitForTimeout(25);
+    }
+    c.ok(padShown === 0, 'scanner hidden while the loading screen fades: ' + padShown);
     c.ok(seen.length > 0 && seen.every((t) => /^ESTABLISHING LINK \d{1,3}%$/.test(t)), 'boot text: ' + [...new Set(seen)].slice(0, 4).join(' / '));
     const nums = seen.map((t) => +t.match(/\d+/)[0]);
     c.ok(nums.every((n, i) => !i || n >= nums[i - 1]), 'percent never goes back: ' + [...new Set(nums)].join(','));
-    c.ok(!(await page.evaluate(() => document.querySelector('#app').classList.contains('dreaming'))) || nums.at(-1) === 100, 'not dreaming under the boot screen');
+    c.ok(await page.evaluate(() => document.querySelector('#app').classList.contains('dreaming')), 'already dreaming when the screen leaves');
     await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 30000 });
     c.ok(await page.evaluate((s) => s.every((t) => NeonAudio.hasClip(t)), starter), 'starter pack in by dreaming');
     c.ok(h.errors.length === 0, 'boot: no page errors ' + h.errors.join(' | '));

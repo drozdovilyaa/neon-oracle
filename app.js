@@ -2,15 +2,15 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796326710';
-import { createMind } from './mind.js?v=1796326710';
-import * as story from './story.js?v=1796326710';
-import { startSenses, createTaps } from './senses.js?v=1796326710';
-import { createProgress } from './progress.js?v=1796326710';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796326710';
-import { createLayers } from './layers.js?v=1796326710';
-import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796326710';
-import { makeScenes } from './scenes.js?v=1796326710';
+import { Nova } from './nova.js?v=1796354416';
+import { createMind } from './mind.js?v=1796354416';
+import * as story from './story.js?v=1796354416';
+import { startSenses, createTaps } from './senses.js?v=1796354416';
+import { createProgress } from './progress.js?v=1796354416';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796354416';
+import { createLayers } from './layers.js?v=1796354416';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796354416';
+import { makeScenes } from './scenes.js?v=1796354416';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -967,7 +967,7 @@ import { makeScenes } from './scenes.js?v=1796326710';
   };
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796326710').then((m) => m.startDebug({ mind, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796354416').then((m) => m.startDebug({ mind, senses, progress }));
   Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1518,7 +1518,7 @@ import { makeScenes } from './scenes.js?v=1796326710';
   const BOOT_MIN_MS = 400, BOOT_MAX_MS = 25000, BOOT_FADE_MS = 600;
   function boot({ clips = true } = {}) {
     const el = $('#boot');
-    if (!el) { booting = false; app.inert = false; return Promise.resolve(); }
+    if (!el) { booting = false; app.inert = false; app.classList.remove('booting'); return Promise.resolve(); }
     const num = el.querySelector('b'), bar = el.querySelector('.boot-bar');
     const shownAt = performance.now(), B = { shownAt, readyAt: 0, doneAt: 0, pct: 0 };
     if (tracing) window.__boot = B;
@@ -1536,8 +1536,11 @@ import { makeScenes } from './scenes.js?v=1796326710';
         if (ready && !B.readyAt) B.readyAt = t;
         if ((ready && t - shownAt >= BOOT_MIN_MS) || t - shownAt >= BOOT_MAX_MS) {
           B.doneAt = t;
+          // the app is live as soon as the screen starts to fade (it no longer takes taps)
           el.classList.add('gone');
-          setTimeout(() => { el.style.display = 'none'; booting = false; app.inert = false; resolve(); }, BOOT_FADE_MS);
+          booting = false; app.inert = false; app.classList.remove('booting');
+          setTimeout(() => { el.style.display = 'none'; }, BOOT_FADE_MS);
+          resolve();
         } else setTimeout(step, 50); // not rAF: it pauses in a background tab and the screen would never leave
       };
       step();
@@ -1554,9 +1557,9 @@ import { makeScenes } from './scenes.js?v=1796326710';
   const q = params.get('p');
   // the app opens in the dreaming state
   // ESTABLISHING LINK until her model and the starter clips are in (a debug ?p= link waits for the model only),
-  // then dreaming, and every other clip streams in story order
+  // then she is dreaming as it fades, and every other clip streams in story order
   boot({ clips: !q }).then(() => {
-    if (!q) startDreaming();
+    if (!q) startDreaming(); // same frame as the screen starts to fade: the scanner is never seen on the way in
     Audio.prefetch(voiceOrder({ story, readouts: ALL.map(readout), year: YEAR }));
   });
   if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze(), p.ending ? mind.unreachable() : []); } }
