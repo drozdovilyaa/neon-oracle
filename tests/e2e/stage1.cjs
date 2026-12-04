@@ -3,9 +3,10 @@
 const { open, checker } = require('./harness.cjs');
 (async () => {
   const c = checker('stage1');
-  // every memory already found: this test is about stage 1 behaviour (no memory 1 after 40 s of quiet, no hints)
-  const ALL = ['window', 'kai', 'blackout', 'dark', 'voice', 'wave', 'room7', 'name', 'chair', 'ceiling'];
-  const h = await open('?test=1', { storage: { 'neon-oracle-mind': JSON.stringify({ found: ALL, visits: 1, media: 'declined' }) } }); const { page, touch } = h;
+  // the story already ended: this test is about stage 1 behaviour (no story beats or hints after 40 s of quiet)
+  const picked = { 0: 'window', 1: 'kai', 2: 'blackout', 3: 'chip', 4: 'room7', 5: 'chair', 6: 'name' };
+  const save = { v: 2, chapter: 8, picked, found: Object.values(picked), shapes: {}, ended: true, visits: 1, media: 'declined' };
+  const h = await open('?test=1', { storage: { 'neon-oracle-mind': JSON.stringify(save) } }); const { page, touch } = h;
   await page.evaluate(async () => {
     const src = [...document.scripts].find((s) => s.type === 'module').src, app = await (await fetch(src)).text();
     window.N = (await import(new URL(app.match(/from '(\.\/nova\.js[^']*)'/)[1], src).href)).Nova;

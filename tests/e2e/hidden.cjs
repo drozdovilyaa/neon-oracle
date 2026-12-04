@@ -1,5 +1,5 @@
 // Real-device bug: hiding the tab (switching apps) let her senses keep running in the background and her lines
-// pile up, then play one after another on return. While hidden: no lines, nothing found, camera + mic released,
+// pile up, then play one after another on return. While hidden: no lines, nothing found, camera released,
 // the line she was saying stops. Back: the camera comes back and she does not burst into a queue of lines.
 const { open, checker } = require('./harness.cjs');
 
@@ -7,8 +7,8 @@ const { open, checker } = require('./harness.cjs');
   const c = checker('hidden');
   const h = await open('?test=1', {
     https: true, args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
-    context: { ignoreHTTPSErrors: true, permissions: ['camera', 'microphone'] },
-    storage: { 'neon-oracle-mind': JSON.stringify({ found: ['window'], visits: 1, media: 'granted' }) },
+    context: { ignoreHTTPSErrors: true, permissions: ['camera'] },
+    storage: { 'neon-oracle-mind': JSON.stringify({ v: 2, chapter: 1, picked: { 0: 'window' }, found: ['window'], shapes: {}, visits: 1, media: 'granted' }) },
   });
   const { page, touch } = h;
   await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 30000 });

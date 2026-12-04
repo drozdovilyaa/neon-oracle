@@ -2,17 +2,17 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796368547';
-import { createMind } from './mind.js?v=1796368547';
-import { createDirector } from './director.js?v=1796368547';
-import { recognize, normalise } from './shapes.js?v=1796368547';
-import * as story from './story.js?v=1796368547';
-import { startSenses, createTaps } from './senses.js?v=1796368547';
-import { createProgress } from './progress.js?v=1796368547';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796368547';
-import { createLayers } from './layers.js?v=1796368547';
-import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796368547';
-import { makeScenes } from './scenes.js?v=1796368547';
+import { Nova } from './nova.js?v=1796391307';
+import { createMind } from './mind.js?v=1796391307';
+import { createDirector } from './director.js?v=1796391307';
+import { recognize, normalise } from './shapes.js?v=1796391307';
+import * as story from './story.js?v=1796391307';
+import { startSenses, createTaps } from './senses.js?v=1796391307';
+import { createProgress } from './progress.js?v=1796391307';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796391307';
+import { createLayers } from './layers.js?v=1796391307';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796391307';
+import { makeScenes } from './scenes.js?v=1796391307';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -979,7 +979,7 @@ import { makeScenes } from './scenes.js?v=1796368547';
   document.addEventListener('visibilitychange', () => { if (document.hidden && lineDone) { endLine(true); Audio.stopVoice(); } });
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796368547').then((m) => m.startDebug({ mind, director, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796391307').then((m) => m.startDebug({ mind, director, senses, progress }));
   Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);

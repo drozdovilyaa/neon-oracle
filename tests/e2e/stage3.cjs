@@ -1,9 +1,12 @@
-// Stage 3: the ten new futures, SIGNAL BLEED, her own future (the ending) on a sensorless browser, the dawn after it,
+// Stage 3: the ten new futures, SIGNAL BLEED, her own future (the ending, with the skipped memories as a bonus), the dawn after it,
 // a small phone, leaving during the ending's voice, and START OVER.
 const { open, checker } = require('./harness.cjs');
 const KEY = 'neon-oracle-mind';
-const seed = (found, extra = {}) => ({ [KEY]: JSON.stringify({ found, visits: 1, media: 'declined', ...extra }) });
-const REACHABLE = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair'];
+const seed = (chapter, picked = {}, extra = {}) => ({ [KEY]: JSON.stringify({ v: 2, chapter, picked, found: Object.values(picked), shapes: {}, visits: 1, media: 'declined', ...extra }) });
+// the finale, reached by one path; the bonus tells the six memories not picked
+const PICKED = { 0: 'window', 1: 'kai', 2: 'blackout', 3: 'chip', 4: 'room7', 5: 'chair', 6: 'name' };
+const SKIPPED = ['heart', 'stars', 'form', 'ceiling', 'visits', 'nametag'];
+const FINALE = seed(7, PICKED);
 
 (async () => {
   const c = checker('stage3');
@@ -46,31 +49,26 @@ const REACHABLE = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair']
     await h.close();
   }
 
-  // 2. SIGNAL BLEED: three memories found, the roll forced
+  // 2. SIGNAL BLEED: the halcyon chapter's reading is forced to bleed1
   {
-    const h = await open('?test=1', { storage: seed(['window', 'kai', 'blackout']) }); const { page } = h; await ready(page); await load(page);
-    await page.evaluate(() => { window.__forceBleed = true; });
-    await wake(h); await scan(h);
+    const h = await open('?test=1', { storage: seed(3, { 0: 'window', 1: 'kai', 2: 'blackout' }) }); const { page } = h; await ready(page); await load(page);
+    await wake(h); await page.waitForTimeout(3300); await scan(h);
     c.ok(await page.evaluate(() => document.querySelector('.card').classList.contains('bleed')), 'bleed card class');
     c.ok((await title(page)) === 'SIGNAL BLEED // 01', 'bleed title: ' + await title(page));
-    await page.goto(h.base + '?test=1'); await ready(page);
-    c.ok(JSON.stringify(await page.evaluate(() => __progress.seenBleed)) === '["bleed1"]', 'bleed remembered');
     c.ok(h.errors.length === 0, 'bleed: no page errors ' + h.errors.join(' | '));
     await h.close();
   }
 
   // 3. the ending on a browser with no mic, camera or motion; then the dawn, the new greeting, START OVER
   {
-    const h = await open('?test=1', { storage: seed(REACHABLE) }); const { page } = h; await ready(page); await load(page);
-    c.ok(JSON.stringify((await page.evaluate(() => __mind.unreachable())).sort()) === '["ceiling","room7","voice"]', 'unreachable here: ' + await page.evaluate(() => __mind.unreachable()));
-    await wake(h); await scan(h);
+    const h = await open('?test=1', { storage: FINALE }); const { page } = h; await ready(page); await load(page);
+    await wake(h); await page.waitForTimeout(3300); await scan(h);
     c.ok((await title(page)) === 'MIA // HER OWN FUTURE', 'the ending: ' + await title(page));
     c.ok(await page.evaluate(() => document.querySelector('.card').classList.contains('ending')), 'ending card class');
     const txt = await page.evaluate(() => document.querySelector('.card').textContent);
-    const want = await page.evaluate(() => ['voice', 'room7', 'ceiling'].flatMap((id) => [S.ENDING_WOVEN[id].text, S.MEMORIES.find((m) => m.id === id).lines[0].text]));
-    c.ok(want.every((t) => txt.includes(t)), 'woven memories on the card');
+    const want = await page.evaluate((ids) => ids.map((id) => S.MEMORIES.find((m) => m.id === id).lines[0].text), SKIPPED);
+    c.ok(want.every((t) => txt.includes(t)), 'the six skipped memories on the card');
     c.ok((await page.evaluate(() => __progress.ended)) === true, 'ended saved');
-    c.ok((await page.evaluate(() => __progress.found.length)) === 10, 'all ten found');
     await typedOut(page); await page.waitForTimeout(1200);
     c.ok(await visible(page, '#restart'), '#restart shown');
 
@@ -90,9 +88,9 @@ const REACHABLE = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair']
     await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('neon-oracle-mind') || 'null'); return p; });
     await page.goto(h.base + '?test=1'); await ready(page);
     // seed the ended state again, then press START OVER on the ending card
-    await page.evaluate((r) => { localStorage.setItem('neon-oracle-mind', JSON.stringify({ found: r, visits: 1, media: 'declined' })); }, REACHABLE);
+    await page.evaluate((v) => { localStorage.setItem('neon-oracle-mind', v); }, FINALE[KEY]);
     await page.goto(h.base + '?test=1'); await ready(page); await load(page);
-    await wake(h); await scan(h); await typedOut(page); await page.waitForTimeout(1200);
+    await wake(h); await page.waitForTimeout(3300); await scan(h); await typedOut(page); await page.waitForTimeout(1200);
     await page.click('#restart');
     await page.waitForFunction(() => document.querySelector('#nova.ready'), null, { timeout: 90000 });
     await page.waitForTimeout(500);
@@ -105,8 +103,8 @@ const REACHABLE = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair']
 
   // 4. a small phone: the ending card scrolls, its buttons stay on screen
   {
-    const h = await open('?test=1', { storage: seed(REACHABLE), context: { viewport: { width: 375, height: 667 } } }); const { page } = h; await ready(page); await load(page);
-    await wake(h); await scan(h); await typedOut(page); await page.waitForTimeout(1200);
+    const h = await open('?test=1', { storage: FINALE, context: { viewport: { width: 375, height: 667 } } }); const { page } = h; await ready(page); await load(page);
+    await wake(h); await page.waitForTimeout(3300); await scan(h); await typedOut(page); await page.waitForTimeout(1200);
     const fit = await page.evaluate(() => { const c = document.querySelector('.card'); c.scrollTop = c.scrollHeight; return { s: c.scrollHeight, h: c.clientHeight, b: c.getBoundingClientRect().bottom }; });
     c.ok(fit.s > fit.h || fit.b <= 667, 'card scrolls or fits: ' + JSON.stringify(fit));
     c.ok(await visible(page, '#again'), '#again on screen');
@@ -116,8 +114,8 @@ const REACHABLE = ['window', 'kai', 'blackout', 'dark', 'wave', 'name', 'chair']
 
   // 5. leaving during the ending's voice stops the woven lines
   {
-    const h = await open('?test=1', { storage: seed(REACHABLE) }); const { page } = h; await ready(page); await load(page);
-    await wake(h); await scan(h);
+    const h = await open('?test=1', { storage: FINALE }); const { page } = h; await ready(page); await load(page);
+    await wake(h); await page.waitForTimeout(3300); await scan(h);
     await page.waitForTimeout(6000); // the readout is playing
     await page.evaluate(() => document.querySelector('#again').click());
     await page.waitForTimeout(1500);
