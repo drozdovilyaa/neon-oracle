@@ -57,7 +57,7 @@ The same prediction never comes up twice in a row.
 
 ## Her story
 
-The whole story takes about 10 minutes and is meant to stay under 15. Each memory is a few lines, then a short breather, then the next chapter opens with a line from her. If you do nothing she hints: a second hint after 15 s, a third with the on-screen prompt after 30 s, then one every 30 s. Leaving and coming back (or a reading) never sets off a burst of hints.
+The whole story takes about 6–10 minutes (6 min 20 s for a player who acts after her second hint each time) and is meant to stay under 15. Each memory is a few lines, then a short breather, then the next chapter opens with a line from her. If you do nothing she hints: a second hint after 15 s, a third with the on-screen prompt after 30 s, then one every 30 s. Leaving and coming back (or a reading) never sets off a burst of hints.
 
 | Chapter | She wants | Option A → memory | Option B → memory |
 |---|---|---|---|
