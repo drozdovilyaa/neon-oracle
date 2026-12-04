@@ -130,8 +130,8 @@ test('visibility: hidden ≥ 10 s → left then returned', () => {
   t = 4000; document.hidden = false; listeners.visibilitychange();
   document.hidden = true; listeners.visibilitychange();
   t = 15000; document.hidden = false; listeners.visibilitychange();
-  assert.deepEqual(got.map((e) => e.type), ['left', 'left', 'returned']);
-  assert.equal(got[2].ms, 11000);
+  assert.deepEqual(got.map((e) => e.type), ['left', 'back', 'left', 'back', 'returned']);
+  assert.equal(got[4].ms, 11000);
   delete globalThis.window; delete globalThis.document;
 });
 
@@ -178,12 +178,18 @@ function fakeBrowser() {
       : { play: () => Promise.resolve(), setAttribute() {}, remove() {}, style: {}, readyState: 0 },
   };
   const made = [];
-  const stream = (kind) => { const tr = { kind, enabled: true, stopped: false, stop() { this.stopped = true; } }; made.push(tr); return { getTracks: () => [tr] }; };
-  let calls = 0, ok = true;
-  const getUserMedia = (c) => { calls++; return ok ? Promise.resolve(stream(c.video ? 'video' : 'audio')) : Promise.reject(new Error('denied')); };
+  const stream = (kinds) => {
+    const trs = kinds.map((kind) => { const tr = { kind, enabled: true, stopped: false, stop() { this.stopped = true; } }; made.push(tr); return tr; });
+    return { getTracks: () => trs, getVideoTracks: () => trs.filter((t) => t.kind === 'video'), getAudioTracks: () => trs.filter((t) => t.kind === 'audio') };
+  };
+  let calls = 0, ok = true; const asked = [];
+  const getUserMedia = (c) => {
+    calls++; asked.push(c);
+    return ok ? Promise.resolve(stream([c.video && 'video', c.audio && 'audio'].filter(Boolean))) : Promise.reject(new Error('denied'));
+  };
   const ticks = [];
   const audio = { createAnalyser: () => ({ fftSize: 0, getFloatTimeDomainData() {} }), createMediaStreamSource: () => ({ connect() {}, disconnect() {} }) };
-  return { listeners, made, getUserMedia, audio, ticks, setInterval: (f) => { ticks.push(f); return 1; },
+  return { listeners, made, asked, getUserMedia, audio, ticks, setInterval: (f) => { ticks.push(f); return 1; },
     get calls() { return calls; }, set ok(v) { ok = v; },
     done() { delete globalThis.window; delete globalThis.document; } };
 }
@@ -214,15 +220,15 @@ test('tracks stop outside live modes and come back', async () => {
   assert.deepEqual(s.available(), { motion: false, cam: false, mic: false });
   b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore, 'not re-acquired while busy');
   mode = 'idle'; b.ticks[0](); await flush(); await flush();
-  assert.equal(b.calls, callsBefore + 2, 're-acquired cam and mic once');
-  b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore + 2);
+  assert.equal(b.calls, callsBefore + 1, 're-acquired cam and mic once, in one request');
+  b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore + 1);
   assert.deepEqual(s.available(), { motion: false, cam: true, mic: true });
   b.done();
 });
 test('only granted kinds come back', async () => {
   const b = fakeBrowser();
   let mode = 'idle';
-  const gum = (c) => (c.video ? b.getUserMedia(c) : Promise.reject(new Error('no mic')));
+  const gum = (c) => (c.audio ? Promise.reject(new Error('no mic')) : b.getUserMedia(c));
   const s = startSenses({ emit() {}, getMode: () => mode, getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
   assert.deepEqual(await s.enableMedia(), { mic: false, cam: true });
   mode = 'busy'; b.ticks[0](); await flush(); mode = 'idle'; b.ticks[0](); await flush(); await flush();
@@ -249,9 +255,65 @@ test('a failing re-acquire backs off instead of retrying every sample', async ()
   b.ok = false; mode = 'idle';
   const before = b.calls;
   for (let i = 0; i < 300; i++) { t += 100; b.ticks[0](); await flush(); } // 30 s of samples
-  const tries = (b.calls - before) / 2; // cam + mic per try
+  const tries = (b.calls - before) / 3; // one combined request, then cam and mic apart, per try
   assert.ok(tries >= 1 && tries <= 6, 'tries in 30 s: ' + tries);
   b.ok = true; for (let i = 0; i < 700; i++) { t += 100; b.ticks[0](); await flush(); }
   assert.deepEqual(s.available(), { motion: false, cam: true, mic: true }, 'recovers later');
+  b.done();
+});
+
+/* ---- real-device bug fixes (2026-12-04) ---- */
+
+test('shake: a vigorous phone shake (~19 m/s²) counts as hard', () => {
+  const s = createShake();
+  assert.equal(s.feed(0, 19, 0, 0), 'hard');
+  assert.equal(createShake().feed(10.5, 0, 0, 0), 'light');
+});
+
+test('cam: a hand waving on one side of the frame (never crossing the middle) is a wave', () => {
+  const c = createCamDetector(), out = [];
+  [0.62, 0.86, 0.62, 0.86, 0.62].forEach((cx, i) => out.push(c.feed(0.4, cx, 0.1, i * 250)));
+  assert.ok(out.includes('wave'), out.join());
+});
+test('cam: a slow drift across the frame or a small jitter is not a wave', () => {
+  let c = createCamDetector(), out = [];
+  for (let i = 0; i <= 10; i++) out.push(c.feed(0.4, 0.2 + i * 0.06, 0.1, i * 200));
+  assert.ok(!out.includes('wave'), 'drift: ' + out.join());
+  c = createCamDetector(); out = [];
+  for (let i = 0; i < 20; i++) out.push(c.feed(0.4, i % 2 ? 0.46 : 0.54, 0.1, i * 150));
+  assert.ok(!out.includes('wave'), 'jitter: ' + out.join());
+});
+
+test('enableMedia asks for the camera and the mic in one request (one permission prompt)', async () => {
+  const b = fakeBrowser();
+  const s = startSenses({ emit() {}, getMode: () => 'idle', getUserMedia: () => b.getUserMedia, audioContext: () => b.audio, setInterval: b.setInterval });
+  assert.deepEqual(await s.enableMedia(), { mic: true, cam: true });
+  assert.equal(b.calls, 1);
+  assert.ok(b.asked[0].video && b.asked[0].audio, JSON.stringify(b.asked[0]));
+  b.done();
+});
+test('the mic is asked for even when the camera is refused', async () => {
+  const b = fakeBrowser();
+  const gum = (c) => (c.video ? Promise.reject(new Error('no camera')) : b.getUserMedia(c));
+  const s = startSenses({ emit() {}, getMode: () => 'idle', getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
+  assert.deepEqual(await s.enableMedia(), { mic: true, cam: false });
+  b.done();
+});
+
+test('hidden tab: media is released, nothing is sampled, and "back" is emitted on every return', async () => {
+  const b = fakeBrowser(), got = [];
+  let t = 0;
+  const s = startSenses({ emit: (e) => got.push(e.type), getMode: () => 'idle', now: () => t, getUserMedia: () => b.getUserMedia, audioContext: () => b.audio, setInterval: b.setInterval });
+  await s.enableMedia();
+  const tracks = [...b.made], calls = b.calls;
+  document.hidden = true; b.listeners.visibilitychange();
+  for (let i = 0; i < 20; i++) { t += 100; b.ticks[0](); await flush(); }
+  assert.ok(tracks.every((tr) => tr.stopped), 'camera + mic released while hidden');
+  assert.equal(b.calls, calls, 'not re-acquired while hidden');
+  b.listeners.devicemotion({ acceleration: { x: 40, y: 0, z: 0 } });
+  t = 3000; document.hidden = false; b.listeners.visibilitychange();
+  assert.deepEqual(got, ['left', 'back'], 'no sensor events while hidden; back on a short return');
+  b.ticks[0](); await flush(); await flush();
+  assert.ok(b.calls > calls, 're-acquired after return');
   b.done();
 });

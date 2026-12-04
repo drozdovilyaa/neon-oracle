@@ -175,13 +175,16 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
       if (!ev.ok) perform(story.PERMISSION.no);
       return;
     }
+    // the tab is hidden: nothing she senses counts and she says nothing until you are back (only the absence itself counts)
+    if (key === 'left') { away = true; cutMemoryLine(); return; }
+    if (key === 'back') { away = false; S.lastInput = t; return; }
+    if (away && key !== 'returned') return;
     const live = LIVE(S.mode);
     (hits[key] = (hits[key] || []).filter((x) => t - x < 10000)).push(t);
     const mem = live || BUSY_UNLOCKS.has(key) ? checkUnlock(key, ev) : null;
     if (mem) { found(mem); S.lastEvent = key; }
     if (S.mode === 'busy') return;
     if (S.mode === 'result') { if (key.startsWith('shake:')) { S.lastEvent = key; actor.feel('dizzy', 1800); } return; }
-    if (key === 'left') return;
     S.lastInput = t;
     if (storyQ) storyQ = null; // you interrupted her story
     if (mem) return; // the memory is her answer
@@ -214,7 +217,7 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
     for (const m in BASELINE) S.mood[m] = BASELINE[m] + (S.mood[m] - BASELINE[m]) * k;
     updateBase();
     if (S.speaking && t - S.speakStart > SPEECH_TIMEOUT) release();
-    if (!LIVE(S.mode)) return;
+    if (!LIVE(S.mode) || away) return;
     // memories first: nothing interrupts them
     if (memSeq) { stepMemory(t); return; }
     if (memQ.length && !S.speaking) { startMemory(memQ.shift()); return; }
@@ -243,12 +246,18 @@ export function createMind({ actor, story, now, rand = Math.random, hour = () =>
     if (t >= S.nextBody) { S.nextBody = t + between(BODY); actor.act(rand() < 0.5 ? 'glance' : 'tilt'); }
   }
 
+  // she was interrupted mid-memory: the line that was cut is said again when she's back
+  function cutMemoryLine() {
+    if (memSeq && memSeq.saying !== null) { memSeq.i = memSeq.saying; memSeq.saying = null; memSeq.nextAt = 0; }
+  }
+  let away = false;
+
   function setMode(m) {
     if (m === S.mode) return;
     // leaving mid-memory: the line that was cut is said again when she's back
     const prev = S.mode;
     if (LIVE(prev) && !LIVE(m)) liveAvail = avail();
-    if (memSeq && !LIVE(m) && memSeq.saying !== null) { memSeq.i = memSeq.saying; memSeq.saying = null; memSeq.nextAt = 0; }
+    if (!LIVE(m)) cutMemoryLine();
     S.mode = m; storyQ = null;
     // Nova.setMode resets her face, so the mood face is always sent again
     if (m === 'dream' || m === 'idle') {

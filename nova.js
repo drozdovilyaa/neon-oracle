@@ -10,8 +10,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './nova/vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './nova/vendor/three-vrm.module.min.js';
-import { styleNova } from './nova/style.js?v=1796354416';
-import { createFace, FACES } from './nova/face.js?v=1796354416';
+import { styleNova } from './nova/style.js?v=1796364970';
+import { createFace, FACES } from './nova/face.js?v=1796364970';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const ease = (c, t, dt, tau) => c + (t - c) * (1 - Math.exp(-dt / tau));
@@ -294,10 +294,11 @@ function render(dt, t) {
   bone('hips').position.y = hipsY + bounce * 0.012;
   bone('chest').rotation.x = breath * 0.015;
   bone('leftShoulder').rotation.z = breath * 0.02 + bounce * 0.05; bone('rightShoulder').rotation.z = -breath * 0.02 - bounce * 0.05;
-  // waving: the right arm comes up beside her face and the hand swings
+  // waving: the right arm comes up in front of her, beside her face, and the hand swings
   const we = (nowT - act.waveAt) / 2200, w = we >= 0 && we < 1 ? Math.min(1, we * 5, (1 - we) * 5) : 0;
-  bone('rightUpperArm').rotation.set(0.6 * w, -1.4 * w, 1.2 - 0.4 * w); // forward and up: the hand ends beside her cheek
-  bone('rightLowerArm').rotation.set(0, 0, 0.15 + (-1.95 + 0.35 * Math.sin(nowT * 0.02) - 0.15) * w);
+  // the upper arm swings well forward (x) so the arm and hand pass in front of her hair, palm to the camera
+  bone('rightUpperArm').rotation.set(1.1 * w, -1.2 * w, 1.2 - 0.5 * w);
+  bone('rightLowerArm').rotation.set(-0.4 * w, -0.8 * w, 0.15 + (-1.7 + 0.35 * Math.sin(nowT * 0.02) - 0.15) * w);
 
   // blink (sometimes double); none while she hypnotises you
   let blink = 0;

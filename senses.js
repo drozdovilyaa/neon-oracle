@@ -6,7 +6,8 @@
 /* ---------------- pure detectors ---------------- */
 
 // acceleration without gravity (m/s²) → 'light' | 'hard', once per gesture; a hard peak right after a light one upgrades
-export function createShake({ light = 12, hard = 25, gap = 600 } = {}) {
+// thresholds from real phones: a firm shake peaks around 18-30 m/s² without gravity, a gentle one around 10
+export function createShake({ light = 10, hard = 17, gap = 600 } = {}) {
   let until = -Infinity, sent = 0; // sent: 0 none, 1 light, 2 hard
   return {
     feed(ax, ay, az, t) {
@@ -111,9 +112,11 @@ export function createVoiceMeter({ loud = 0.3, voice = 0.04, need = 3000, window
   };
 }
 
-// camera frame stats → 'dark' (lens covered) | 'wave' (motion swinging left-right)
-export function createCamDetector({ dark = 0.06, darkMs = 4000, waveMs = 1500, energy: minE = 0.02, cooldown = 4000 } = {}) {
-  let darkSince = null, darkSent = false, side = null, crossings = [];
+// camera frame stats → 'dark' (lens covered) | 'wave' (motion swinging left-right).
+// A wave is the centre of motion turning back and forth (≥ swing of the frame each way) twice within waveMs,
+// anywhere in the frame: a hand waved beside your face never crosses the middle.
+export function createCamDetector({ dark = 0.06, darkMs = 4000, waveMs = 2000, swing = 0.12, energy: minE = 0.02, cooldown = 4000 } = {}) {
+  let darkSince = null, darkSent = false, dir = 0, lo = null, hi = null, ext = null, turns = [];
   const last = { dark: -Infinity, wave: -Infinity };
   const fire = (k, t) => { if (t - last[k] < cooldown) return null; last[k] = t; return k; };
   return {
@@ -125,11 +128,15 @@ export function createCamDetector({ dark = 0.06, darkMs = 4000, waveMs = 1500, e
       }
       darkSince = null; darkSent = false;
       if (cx === null || energy <= minE) return null;
-      const s = cx < 0.5 ? 'L' : 'R';
-      if (side && s !== side) crossings.push(t);
-      side = s;
-      crossings = crossings.filter((x) => t - x <= waveMs);
-      if (crossings.length >= 3) { crossings = []; return fire('wave', t); }
+      if (!dir) { // no direction yet: wait for the first swing
+        lo = lo === null ? cx : Math.min(lo, cx); hi = hi === null ? cx : Math.max(hi, cx);
+        if (hi - lo >= swing) { dir = cx === hi ? 1 : -1; ext = cx; }
+        return null;
+      }
+      if (dir * (cx - ext) > 0) ext = cx; // still moving the same way
+      else if (Math.abs(cx - ext) >= swing) { dir = -dir; ext = cx; turns.push(t); } // turned back
+      turns = turns.filter((x) => t - x <= waveMs);
+      if (turns.length >= 2) { turns = []; dir = 0; lo = hi = null; return fire('wave', t); }
       return null;
     },
   };
@@ -154,7 +161,8 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
   getUserMedia = defaultGUM, setInterval: setIntervalFn = (f, ms) => setInterval(f, ms) }) {
   const values = { acc: 0, beta: null, gamma: null, pose: null, lum: null, energy: 0, cx: null, rms: 0, motion: false, mic: false, cam: false };
   const shake = createShake(), pose = createPose(), voice = createVoiceMeter(), cam = createCamDetector();
-  const live = () => { const m = getMode(); return m === 'dream' || m === 'idle'; };
+  // hidden tab: nothing is sensed (and the camera + mic are released) until it is visible again
+  const live = () => { const m = getMode(); return !document.hidden && (m === 'dream' || m === 'idle'); };
   let herVoice = false, motionSeen = false;
 
   // leaving the app
@@ -163,12 +171,14 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
     if (document.hidden) { hiddenAt = now(); emit({ type: 'left' }); return; }
     if (hiddenAt === null) return;
     const ms = now() - hiddenAt; hiddenAt = null;
+    emit({ type: 'back', ms });
     if (ms >= 10000) emit({ type: 'returned', ms });
   });
 
   // motion + how the phone lies
   const grav = { x: 0, y: 0, z: 0 };
   function onMotion(e) {
+    if (document.hidden) return;
     let a = e.acceleration;
     if (!a || a.x == null) { // no gravity-free reading: subtract a low-passed gravity estimate
       const g = e.accelerationIncludingGravity; if (!g || g.x == null) return;
@@ -181,6 +191,7 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
     if (s) emit({ type: 'shake:' + s });
   }
   function onOrientation(e) {
+    if (document.hidden) return;
     if (e.beta == null || e.gamma == null) return;
     values.beta = e.beta; values.gamma = e.gamma;
     for (const type of pose.feed(e.beta, e.gamma, now())) emit({ type });
@@ -206,32 +217,39 @@ export function startSenses({ emit, getMode, now = () => performance.now(), audi
   const MIC = { audio: { echoCancellation: true, noiseSuppression: false }, video: false };
   let media = {}, granted = { cam: false, mic: false }, sampler = null, acquiring = null;
   let retryAt = 0, backoff = 2000; // a failed re-acquire waits 2 s, then 4, 8… up to a minute
+  // one combined request first: one permission prompt for both (separate requests lost the mic prompt on phones);
+  // when that fails (no camera, or one of them refused) each is asked for on its own
   async function acquire(want) {
     const gum = getUserMedia(); if (!gum) return;
     const get = (c) => Promise.resolve().then(() => gum(c)).catch(() => null);
-    if (want.cam && !media.cam) {
-      const stream = await get(CAM);
-      if (stream) {
-        const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
-        video.setAttribute('playsinline', '');
-        video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;';
-        document.body.appendChild(video); Promise.resolve(video.play()).catch(() => {});
-        const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
-        media.cam = { stream, video, g: cv.getContext('2d', { willReadFrequently: true }), prev: null };
-      }
+    const needCam = want.cam && !media.cam, needMic = want.mic && !media.mic;
+    let cam = null, mic = null;
+    if (needCam && needMic) {
+      const both = await get({ video: CAM.video, audio: MIC.audio });
+      if (both) { cam = { stream: both, tracks: both.getVideoTracks() }; mic = { stream: both, tracks: both.getAudioTracks() }; }
     }
-    if (want.mic && !media.mic) {
-      const ctx = audioContext(), stream = ctx && (await get(MIC));
-      if (stream) {
+    if (needCam && !cam) { const st = await get(CAM); if (st) cam = { stream: st, tracks: st.getTracks() }; }
+    if (needMic && !mic) { const st = await get(MIC); if (st) mic = { stream: st, tracks: st.getTracks() }; }
+    if (cam) {
+      const video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: cam.stream });
+      video.setAttribute('playsinline', '');
+      video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;';
+      document.body.appendChild(video); Promise.resolve(video.play()).catch(() => {});
+      const cv = document.createElement('canvas'); cv.width = 64; cv.height = 48;
+      media.cam = { ...cam, video, g: cv.getContext('2d', { willReadFrequently: true }), prev: null };
+    }
+    if (mic) {
+      const ctx = audioContext();
+      if (ctx) {
         const an = ctx.createAnalyser(); an.fftSize = 512;
-        const src = ctx.createMediaStreamSource(stream); src.connect(an); // never connected to the speakers
-        media.mic = { stream, src, an, buf: new Float32Array(an.fftSize) };
-      }
+        const src = ctx.createMediaStreamSource(mic.stream); src.connect(an); // never connected to the speakers
+        media.mic = { ...mic, src, an, buf: new Float32Array(an.fftSize) };
+      } else mic.tracks.forEach((tr) => tr.stop());
     }
     values.cam = !!media.cam; values.mic = !!media.mic;
   }
   function release() {
-    for (const m of [media.cam, media.mic]) if (m) m.stream.getTracks().forEach((tr) => tr.stop());
+    for (const m of [media.cam, media.mic]) if (m) m.tracks.forEach((tr) => tr.stop());
     if (media.cam && media.cam.video.remove) media.cam.video.remove();
     if (media.mic && media.mic.src.disconnect) media.mic.src.disconnect();
     media = {}; values.cam = values.mic = false;

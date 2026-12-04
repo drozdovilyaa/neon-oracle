@@ -238,3 +238,31 @@ test('endingReady waits until the last memory has been told', () => {
   assert.notEqual(w.mind.state.focus, 'memory');
   assert.equal(w.mind.endingReady(), true, 'told');
 });
+
+/* ---- real-device bug fix: a hidden tab (2026-12-04) ---- */
+test('away (tab hidden): senses do not unlock or react, she stays silent, and resumes on back', () => {
+  const p = prog(['window', 'kai', 'blackout', 'dark']), w = world({ progress: p, avail: () => all });
+  w.mind.setMode('idle'); w.mind.event({ type: 'greeted' }); w.run(1000);
+  const before = w.says().length;
+  w.mind.event({ type: 'left' });
+  for (const type of ['wave', 'speaking', 'shake:hard', 'shake:hard', 'shake:hard', 'tap:hair']) { w.mind.event({ type }); w.run(500); }
+  w.run(120000);
+  assert.equal(w.says().length, before, 'silent while away: ' + w.says().slice(before).map((s) => s.text).join(' | '));
+  assert.ok(!p.has('wave'), 'no wave unlock while away');
+  w.mind.event({ type: 'back' }); w.mind.event({ type: 'returned', ms: 125000 }); w.run(100);
+  assert.ok(p.has('chair'), 'the long absence itself still counts');
+  w.run(20000);
+  assert.ok(w.says().length > before, 'talks again after back');
+});
+test('away mid-memory: the cut line is said again when back', () => {
+  const p = prog(['window']), w = world({ progress: p, avail: () => all, lineMs: 3000 });
+  w.mind.setMode('idle'); w.mind.event({ type: 'greeted' }); w.run(1000);
+  w.mind.event({ type: 'pat' }); w.run(2500); // the first line is being said
+  assert.equal(w.says().at(-1).text, mem('kai').lines[0].text);
+  w.mind.event({ type: 'left' }); w.cut(); w.run(30000);
+  assert.equal(w.says().at(-1).text, mem('kai').lines[0].text, 'nothing said while away');
+  w.mind.event({ type: 'back' }); w.run(15000);
+  const said = w.says().map((x) => x.text);
+  assert.equal(said.filter((t) => t === mem('kai').lines[0].text).length, 2, 'cut line said again');
+  assert.equal(said.at(-1), mem('kai').lines.at(-1).text);
+});
