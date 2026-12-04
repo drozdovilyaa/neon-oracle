@@ -77,6 +77,24 @@ const seed = (chapter, picked = {}, extra = {}) => ({ [KEY]: JSON.stringify({ v:
     await h.close();
   }
 
+  // 2c. she dozes 5 s after your last touch, long before the on-screen prompt comes (+30 s): it shows while she dreams
+  {
+    const h = await open('?test=1', { storage: seed(1, { 0: 'window' }) }); const { page } = h; await ready(page);
+    await wake(h);
+    await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 20000 });
+    await page.evaluate(() => __actor.prompt('PAT HER HAIR · OR DRAW ♥'));
+    const hint = () => page.evaluate(() => { const e = document.querySelector('#hint'); return { t: e.textContent, story: e.classList.contains('story') }; });
+    c.ok(JSON.stringify(await hint()) === JSON.stringify({ t: 'PAT HER HAIR · OR DRAW ♥', story: true }), 'prompt shown while dreaming: ' + JSON.stringify(await hint()));
+    await page.evaluate(() => __actor.prompt(null));
+    c.ok((await hint()).t === 'SWIPE TO WAKE NOVA' && !(await hint()).story, 'cleared back to the wake hint: ' + JSON.stringify(await hint()));
+    await page.evaluate(() => __actor.prompt('PAT HER HAIR · OR DRAW ♥'));
+    await wake(h).catch(() => {}); await page.evaluate(() => __actor.prompt(null)); // she wakes, then dozes again with a prompt up
+    await page.evaluate(() => __actor.prompt('X'));
+    await page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 20000 });
+    c.ok((await hint()).t === 'X', 'dozing off keeps the prompt: ' + JSON.stringify(await hint()));
+    await h.close();
+  }
+
   // 3. a scan in chapter 1 is a normal prophecy, and the chapter stays open
   {
     const h = await open('?test=1', { storage: seed(1, { 0: 'window' }) }); const { page } = h; await ready(page);

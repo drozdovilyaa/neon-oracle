@@ -875,9 +875,11 @@ import { makeScenes } from './scenes.js?v=1796391307';
   const HINT_IDLE = 'PLACE YOUR FINGER ON THE SCANNER';
   // the idle hint line: her story's prompt while a chapter waits on you, else the scanner hint
   let storyPrompt = null;
+  // (dreaming: the story prompt still shows, since she dozes 5 s after your last touch and most chapter actions work
+  // on her asleep; else the wake hint)
   function showIdleHint() {
     hint.classList.toggle('story', !!storyPrompt);
-    hint.textContent = storyPrompt || HINT_IDLE;
+    hint.textContent = storyPrompt || (app.classList.contains('dreaming') ? 'SWIPE TO WAKE NOVA' : HINT_IDLE);
   }
   const novaEl = $('#nova');
   const IDLE_MS = (parseFloat(params.get('idle')) || 5) * 1000; // back to dreaming after this long without any action
@@ -950,7 +952,7 @@ import { makeScenes } from './scenes.js?v=1796391307';
     ask: () => { askEl.hidden = false; },
     prompt: (text) => { // her story's on-screen prompt (H3), cleared when the chapter moves on
       storyPrompt = text || null;
-      if (app.dataset.state === 'idle' && !app.classList.contains('dreaming')) showIdleHint();
+      if (app.dataset.state === 'idle') showIdleHint();
     },
     feel: (name, ms) => Nova.feel(name, ms),
     sign: (k) => Nova.act('sign', k),
@@ -990,8 +992,7 @@ import { makeScenes } from './scenes.js?v=1796391307';
     app.classList.add('dreaming');
     placeNova('dream');
     Nova.setMode('dream');
-    hint.classList.remove('story');
-    hint.textContent = 'SWIPE TO WAKE NOVA';
+    showIdleHint();
     setIntensity(0.45);
   }
 
