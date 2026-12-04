@@ -2,17 +2,17 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796402080';
-import { createMind } from './mind.js?v=1796402080';
-import { createDirector } from './director.js?v=1796402080';
-import { recognize, normalise } from './shapes.js?v=1796402080';
-import * as story from './story.js?v=1796402080';
-import { startSenses, createTaps } from './senses.js?v=1796402080';
-import { createProgress } from './progress.js?v=1796402080';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796402080';
-import { createLayers } from './layers.js?v=1796402080';
-import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796402080';
-import { makeScenes } from './scenes.js?v=1796402080';
+import { Nova } from './nova.js?v=1796406624';
+import { createMind } from './mind.js?v=1796406624';
+import { createDirector } from './director.js?v=1796406624';
+import { recognize, normalise } from './shapes.js?v=1796406624';
+import * as story from './story.js?v=1796406624';
+import { startSenses, createTaps } from './senses.js?v=1796406624';
+import { createProgress } from './progress.js?v=1796406624';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1796406624';
+import { createLayers } from './layers.js?v=1796406624';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796406624';
+import { makeScenes } from './scenes.js?v=1796406624';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -981,7 +981,7 @@ import { makeScenes } from './scenes.js?v=1796402080';
   document.addEventListener('visibilitychange', () => { if (document.hidden && lineDone) { endLine(true); Audio.stopVoice(); } });
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796402080').then((m) => m.startDebug({ mind, director, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1796406624').then((m) => m.startDebug({ mind, director, senses, progress }));
   Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1390,6 +1390,19 @@ import { makeScenes } from './scenes.js?v=1796402080';
   // iOS can cancel a held pointer: the touch on her lives on, and touchend is the real lift (as for the scan)
   window.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (t) for (const id of onNova) taps.move(id, t.clientX, t.clientY); }, { capture: true, passive: true });
   window.addEventListener('touchend', (e) => { if (e.touches.length === 0) for (const id of [...onNova]) tapUp({ pointerId: id }); }, { capture: true });
+
+  // Feedback while you cover the camera or hold her eyes: the screen darkens with how sure she is (fast in, ~0.5 s out)
+  const veil = $('#veil');
+  let veilK = 0, veilT = performance.now();
+  (function veilLoop() {
+    requestAnimationFrame(veilLoop);
+    const t = performance.now(), dt = Math.min(200, t - veilT); veilT = t;
+    const want = app.dataset.state === 'idle' ? Math.max(senses.values.cover || 0, taps.cover(t)) : 0;
+    veilK += (want - veilK) * (1 - Math.exp(-dt / (want > veilK ? 80 : 150))); // time-based: same feel at any frame rate
+    if (Math.abs(want - veilK) < 0.004) veilK = want;
+    const o = (veilK * 0.9).toFixed(3);
+    if (veil.style.opacity !== o) veil.style.opacity = o;
+  })();
 
   // Drawing (spec §7): a stroke after her greeting, anywhere but the scanner or a button (a phone has little bare
   // background, so a stroke may cross her too: the shape guards keep taps and rubs on her from ever counting). It

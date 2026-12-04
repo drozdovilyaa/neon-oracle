@@ -95,6 +95,36 @@ const seed = (chapter, picked = {}, extra = {}) => ({ [KEY]: JSON.stringify({ v:
     await h.close();
   }
 
+  // 2d. feedback: a finger held on her eyes darkens the screen as she becomes sure; lifting it brings the light back
+  {
+    const h = await open('?test=1', { storage: seed(2, { 0: 'window', 1: 'kai' }, { media: 'declined' }) }); const { page, touch } = h; await ready(page);
+    await page.evaluate(async () => {
+      const src = [...document.scripts].find((s) => s.type === 'module').src, app = await (await fetch(src)).text();
+      window.N = (await import(new URL(app.match(/from '(\.\/nova\.js[^']*)'/)[1], src).href)).Nova;
+    });
+    await wake(h); await page.waitForTimeout(1000);
+    // the middle of her eyes, not their edge: she breathes and sways, and an edge touch can land on her forehead
+    const eyes = await page.evaluate(() => {
+      const f = N.faceCenter();
+      for (const dx of [-20, 20, -30, 30, 0]) {
+        const ys = []; for (let dy = 0; dy < 260; dy += 2) if (N.regionAt(f.x + dx, f.y - dy) === 'eyes') ys.push(f.y - dy);
+        if (ys.length) return { x: f.x + dx, y: (ys[0] + ys[ys.length - 1]) / 2 };
+      }
+      return null;
+    });
+    const veil = () => page.evaluate(() => { const v = document.querySelector('#veil'); return v ? +getComputedStyle(v).opacity : -1; });
+    c.ok(await veil() === 0, 'no veil before: ' + await veil());
+    await touch('touchStart', eyes.x, eyes.y); await page.waitForTimeout(2500);
+    const mid = await veil();
+    c.ok(mid > 0.25, 'darker while her eyes are held: ' + mid);
+    await page.waitForTimeout(2000);
+    const full = await veil();
+    c.ok(full > 0.7 && full > mid, 'darkest once she is sure: ' + full);
+    await touch('touchEnd'); await page.waitForTimeout(1200);
+    c.ok(await veil() < 0.05, 'light back after lifting: ' + await veil());
+    await h.close();
+  }
+
   // 3. a scan in chapter 1 is a normal prophecy, and the chapter stays open
   {
     const h = await open('?test=1', { storage: seed(1, { 0: 'window' }) }); const { page } = h; await ready(page);

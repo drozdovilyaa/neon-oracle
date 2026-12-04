@@ -71,6 +71,12 @@ export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, sp
   const downs = new Map();
   let taps = [], pats = [], chips = [], prev = null;
   return {
+    // a finger held still on her eyes: how far along the cover is, 0..1 (the screen darkens with it)
+    cover(t) {
+      let k = 0;
+      for (const d of downs.values()) if (d.region === 'eyes' && !d.moved) k = Math.max(k, Math.min(1, (t - d.t) / coverMs));
+      return k;
+    },
     down(id, x, y, t, region) {
       if (prev && t - prev.t < sameMs && Math.hypot(x - prev.x, y - prev.y) < sameSpot) region = prev.region;
       downs.set(id, { x, y, t, region, moved: false, xs: [x] }); return [];
@@ -106,17 +112,20 @@ export function createTaps({ patN = 4, patMs = 3000, patTap = 250, spamN = 6, sp
 // (`drop` of the running baseline); once that starts it lasts while the picture stays flat, however bright the
 // exposure climbs. A really black frame counts on its own. Motion in the picture means nothing.
 export function createCamDetector({ black = 0.04, flat = 0.05, drop = 0.6, holdMs = 1500 } = {}) {
-  let base = null, since = null, sent = false;
+  let base = null, since = null, sent = false, level = 0;
   return {
+    // how sure she is that the lens is covered, 0..1 (the screen darkens with it)
+    get level() { return level; },
     feed(lum, t, std = 1) {
       const covering = since !== null && std < flat && lum < (base ?? 1) * 0.9;
       const covered = lum < black || covering || (std < flat && base !== null && lum < base * drop);
       if (!covered) {
-        since = null; sent = false;
+        since = null; sent = false; level = 0;
         base = base === null ? lum : base * 0.9 + lum * 0.1;
         return null;
       }
       if (since === null) since = t;
+      level = Math.min(1, (t - since) / holdMs);
       if (sent || t - since < holdMs) return null;
       sent = true;
       return 'dark';
@@ -142,7 +151,7 @@ const defaultGUM = () => (typeof navigator !== 'undefined' && navigator.mediaDev
 
 export function startSenses({ emit, getMode, now = () => performance.now(),
   getUserMedia = defaultGUM, setInterval: setIntervalFn = (f, ms) => setInterval(f, ms) }) {
-  const values = { acc: 0, beta: null, gamma: null, pose: null, lum: null, motion: false, cam: false };
+  const values = { acc: 0, beta: null, gamma: null, pose: null, lum: null, std: null, cover: 0, motion: false, cam: false };
   const shake = createShake(), pose = createPose(), cam = createCamDetector();
   // hidden tab: nothing is sensed (and the camera is released) until it is visible again
   const live = () => { const m = getMode(); return !document.hidden && (m === 'dream' || m === 'idle'); };
@@ -214,7 +223,7 @@ export function startSenses({ emit, getMode, now = () => performance.now(),
   }
   function release() {
     if (media) { media.tracks.forEach((tr) => tr.stop()); if (media.video.remove) media.video.remove(); }
-    media = null; values.cam = false;
+    media = null; values.cam = false; values.cover = 0;
   }
   async function enableMedia() {
     if (!getUserMedia()) return { cam: false };
@@ -226,7 +235,7 @@ export function startSenses({ emit, getMode, now = () => performance.now(),
   }
   function sampleMedia() {
     const on = live(), t = now();
-    if (!on) { if (media) release(); return; }
+    if (!on) { values.cover = 0; if (media) release(); return; }
     if (acquiring) return;
     if (granted && !media) {
       if (t < retryAt) return;
@@ -242,7 +251,7 @@ export function startSenses({ emit, getMode, now = () => performance.now(),
       for (let i = 0; i < gray.length; i++) gray[i] = (px[i * 4] * 0.3 + px[i * 4 + 1] * 0.59 + px[i * 4 + 2] * 0.11) | 0;
       const st = frameStats(null, gray, 64, 48);
       values.lum = st.lum; values.std = st.std;
-      const ev = cam.feed(st.lum, t, st.std); if (ev) emit({ type: ev });
+      const ev = cam.feed(st.lum, t, st.std); values.cover = cam.level; if (ev) emit({ type: ev });
     }
   }
 

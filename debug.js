@@ -1,6 +1,6 @@
 // ?debug=1: a panel with Nova's mind state, her story (director), live sensor values, buttons that fire any event or
 // trigger, and a jump to any chapter.
-import { REACTIONS, MEMORIES, CHAPTERS } from './story.js?v=1796402080';
+import { REACTIONS, MEMORIES, CHAPTERS } from './story.js?v=1796406624';
 
 export function startDebug({ mind, director, senses, progress }) {
   const el = document.createElement('div');

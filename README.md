@@ -72,7 +72,7 @@ The whole story takes about 6–10 minutes (about 7 min for a player who acts af
 
 Phone motion also counts where there is a sensor (never hinted): shaking it hard 3× in chapter 2, laying it flat or face down in chapter 4.
 
-**The camera** is asked for once, when chapter 2 opens (`LET HER SEE`); it is only used to tell when the lens is covered: about 1.5 s of a flat picture much darker than the room (a finger glows red and the exposure climbs, so it never has to be black). `?debug=1` shows the live `lum` and `std`. Declined, her eyes stand in for the lens.
+**The camera** is asked for once, when chapter 2 opens (`LET HER SEE`); it is only used to tell when the lens is covered: about 1.5 s of a flat picture much darker than the room (a finger glows red and the exposure climbs, so it never has to be black). `?debug=1` shows the live `lum` and `std`. While you cover the lens or hold her eyes, the screen darkens with how sure she is, and lightens again when you let go. Declined, her eyes stand in for the lens.
 
 **Drawing**: once she is awake (or dreaming after the first greeting), draw one stroke anywhere except the scanner and buttons. A recognised heart, star or circle flashes magenta; the shape you drew is kept and painted into its memory's background layer. A near miss gets a nudge from her, only when that shape is what the chapter wants.
 

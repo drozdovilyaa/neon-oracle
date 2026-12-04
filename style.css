@@ -28,6 +28,8 @@ html, body {
 
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
 #ov { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 15; pointer-events: none; }
+/* covering the camera or her eyes: the picture darkens as she becomes sure (app.js sets the opacity) */
+#veil { position: fixed; inset: 0; z-index: 14; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 40%, rgba(0,0,0,.82), #000 75%); }
 
 /* ---------- overlays ---------- */
 .scanlines {

@@ -310,3 +310,25 @@ test('hold 2 s on cheek → hold, 1 s → longPress, 4 s on eyes → coverEyes',
   taps.down(3, 50, 50, 20000, 'eyes'); assert.deepEqual(taps.up(3, 24000), [{ type: 'coverEyes', region: 'eyes' }]);
   taps.down(4, 50, 50, 30000, 'eyes'); assert.deepEqual(taps.up(4, 32500), [{ type: 'longPress', region: 'eyes' }]);
 });
+
+// feedback while you cover: the screen darkens as she becomes sure (spec: covering → the picture gets darker too)
+test('cam level: 0 open, climbs to 1 over the 1.5 s of covering, stays 1 while covered, 0 when uncovered', () => {
+  const c = createCamDetector();
+  for (const [l, s, t] of run(0, 2000, 0.45, 0.2)) c.feed(l, t, s);
+  assert.equal(c.level, 0);
+  c.feed(0.1, 2000, 0.02); c.feed(0.1, 2750, 0.02);
+  assert.ok(Math.abs(c.level - 0.5) < 1e-9, 'half way: ' + c.level);
+  c.feed(0.1, 3500, 0.02); assert.equal(c.level, 1);
+  c.feed(0.2, 6000, 0.02); assert.equal(c.level, 1, 'still covered');
+  c.feed(0.45, 6100, 0.2); assert.equal(c.level, 0);
+});
+test('taps.cover: a finger held still on her eyes darkens over the 4 s it takes; anywhere else, moved or lifted: 0', () => {
+  const taps = createTaps();
+  assert.equal(taps.cover(0), 0);
+  taps.down(1, 100, 100, 0, 'eyes');
+  assert.equal(taps.cover(2000), 0.5);
+  assert.equal(taps.cover(5000), 1);
+  taps.up(1, 5000); assert.equal(taps.cover(5000), 0, 'lifted');
+  taps.down(2, 100, 100, 6000, 'hair'); assert.equal(taps.cover(8000), 0, 'not her eyes'); taps.up(2, 8000);
+  taps.down(3, 100, 100, 9000, 'eyes'); taps.move(3, 160, 100); assert.equal(taps.cover(11000), 0, 'moved: a stroke, not a cover');
+});
