@@ -16,17 +16,23 @@ test('STARTER has 8–16 texts, including the first greeting and the first windo
   for (const t of s) assert.equal(typeof t, 'string');
 });
 
+test('STARTER carries the prologue asks and the chapter 1 opener, not the camera permission', () => {
+  const s = STARTER(story, 2027), c = story.CHAPTERS;
+  for (const t of [c[0].ask.afterReading.text, c[0].ask.afterGreet.text, c[1].opener.text]) assert.ok(s.includes(t), t);
+  assert.ok(!s.includes(story.PERMISSION.ask.text));
+});
+
 test('voiceOrder starts with STARTER and has no duplicates', () => {
   const s = STARTER(story, 2027);
   assert.deepEqual(order.slice(0, s.length), s);
   assert.equal(new Set(order.map(norm)).size, order.length);
 });
 
-test('voiceOrder: reactions + hints, then memories, then small talk + stories, then readouts', () => {
+test('voiceOrder: reactions + chapter lines, then memories, then small talk + stories, then readouts', () => {
   const rest = order.slice(STARTER(story, 2027).length), at = (t) => rest.findIndex((x) => norm(x) === norm(t));
   const texts = (units) => units.map((u) => u.text).filter(Boolean);
   const groups = [
-    [...Object.values(story.REACTIONS).flatMap((lv) => texts(lv.flat())), ...story.MEMORIES.flatMap((m) => texts([...m.hints, ...(m.altHints || [])]))],
+    [...Object.values(story.REACTIONS).flatMap((lv) => texts(lv.flat())), ...story.CHAPTERS.flatMap((c) => texts([c.opener, c.ask && c.ask.afterReading, c.ask && c.ask.afterGreet, ...c.hints, ...(c.hintsNoCam || [])].filter(Boolean)))],
     story.MEMORIES.flatMap((m) => texts(m.lines)),
     [...texts(story.SMALL_TALK), ...story.STORIES.flatMap((s) => texts(s.steps))],
     readouts,

@@ -107,7 +107,7 @@ export const BLEED_CHANCE = 25; // percent, once 3+ memories are found
 // MIA // HER OWN FUTURE: once every memory she can reach is found
 export const ENDING = {
   id: 'mia', ending: true, title: 'MIA // HER OWN FUTURE', scene: 'dawnfall', look: 'mia', accent: '#ffb38a', accent2: '#ff7ab8',
-  text: `I LOOKED FOR MY FUTURE IN EVERYONE ELSE'S. THERE IS NO TIMELINE WHERE I WAKE UP. MY BODY WAS SWITCHED OFF A LONG TIME AGO. `
+  text: `MY NAME WAS MIA. I LOOKED FOR MY FUTURE IN EVERYONE ELSE'S. THERE IS NO TIMELINE WHERE I WAKE UP. MY BODY WAS SWITCHED OFF A LONG TIME AGO. `
     + `KAI GREW UP. HE KEPT THIS ORACLE RUNNING SO I WOULD NEVER BE ALONE. AND THEN YOU CAME. YOU WERE THE FIRST ONE WHO STAYED.`,
 };
 
