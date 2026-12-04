@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createShake, poseOf, createPose, createTaps, createVoiceMeter, createCamDetector, frameStats, startSenses } from '../../senses.js';
+import { createShake, poseOf, createPose, createTaps, createCamDetector, frameStats, startSenses } from '../../senses.js';
 
 test('shake: 8 m/s² → null, 15 → light, 30 → hard, two peaks 200 ms apart → one event', () => {
   let s = createShake();
@@ -72,29 +72,18 @@ test('taps: a 300 ms hair tap does not count toward pat', () => {
   assert.ok(!out.includes('pat'), out.join());
 });
 
-test('voice meter: 3 s at 0.06 → speaking; her voice ignored; 0.5 → loud; cooldown 4 s', () => {
-  let v = createVoiceMeter(), out = [];
-  for (let t = 0; t <= 3100; t += 100) out.push(v.feed(0.06, t, false));
-  assert.ok(out.includes('speaking'));
-  v = createVoiceMeter(); out = [];
-  for (let t = 0; t <= 6000; t += 100) out.push(v.feed(0.06, t, true));
-  assert.ok(!out.some(Boolean), 'ignored while she talks');
-  v = createVoiceMeter();
-  assert.equal(v.feed(0.5, 0, false), 'loud');
-  assert.equal(v.feed(0.5, 2000, false), null);
-  assert.equal(v.feed(0.5, 4100, false), 'loud');
-});
 
-test('cam: lum 0.03 for 4 s → dark; centroid 0.3/0.7 alternating over 1.2 s → wave', () => {
+test('cam detector: dark after 4 s, no wave events ever', () => {
   let c = createCamDetector(), out = [];
-  for (let t = 0; t <= 4000; t += 100) out.push(c.feed(0.03, null, 0, t));
+  for (let t = 0; t <= 4000; t += 100) out.push(c.feed(0.03, t));
   assert.equal(out.filter(Boolean).join(), 'dark');
-  const x = createCamDetector(); out = [];
-  [0.3, 0.7, 0.3, 0.7].forEach((cx, i) => out.push(x.feed(0.4, cx, 0.1, i * 300)));
-  assert.ok(out.includes('wave'), out.join());
-  const y = createCamDetector(); out = [];
-  [0.3, 0.7, 0.3, 0.7].forEach((cx, i) => out.push(y.feed(0.4, cx, 0.005, i * 300)));
-  assert.ok(!out.includes('wave'), 'no motion energy → no wave');
+  c = createCamDetector(); out = [];
+  for (let t = 0; t <= 3900; t += 100) out.push(c.feed(0.03, t));
+  out.push(c.feed(0.4, 4000));
+  assert.ok(!out.some(Boolean), 'uncovered before 4 s: nothing');
+  c = createCamDetector(); out = [];
+  for (let i = 0; i < 40; i++) out.push(c.feed(i % 2 ? 0.2 : 0.6, i * 100)); // a room with people moving, lights flickering
+  assert.ok(!out.some(Boolean), out.join());
 });
 
 test('frameStats on synthetic frames', () => {
@@ -120,7 +109,7 @@ test('startSenses: no DeviceMotionEvent or a denied permission → no throw, ena
   delete globalThis.DeviceMotionEvent; delete globalThis.window; delete globalThis.document;
 });
 
-test('visibility: hidden ≥ 10 s → left then returned', () => {
+test('visibility: hidden ≥ 5 s → left then returned', () => {
   const listeners = {}, got = [];
   let t = 0;
   globalThis.window = { addEventListener: (k, f) => { listeners[k] = f; } };
@@ -129,9 +118,9 @@ test('visibility: hidden ≥ 10 s → left then returned', () => {
   document.hidden = true; listeners.visibilitychange();
   t = 4000; document.hidden = false; listeners.visibilitychange();
   document.hidden = true; listeners.visibilitychange();
-  t = 15000; document.hidden = false; listeners.visibilitychange();
+  t = 9000; document.hidden = false; listeners.visibilitychange();
   assert.deepEqual(got.map((e) => e.type), ['left', 'back', 'left', 'back', 'returned']);
-  assert.equal(got[4].ms, 11000);
+  assert.equal(got[4].ms, 5000);
   delete globalThis.window; delete globalThis.document;
 });
 
@@ -159,10 +148,10 @@ test('a plain swipe across her is input; small fast jitter is not a rub', () => 
   assert.deepEqual(stroke(createTaps(), 30, [150, 200, 250, 300]), [{ type: 'input' }]);
   assert.deepEqual(stroke(createTaps(), 20, [114, 104, 114, 104, 114, 130]), [{ type: 'input' }]);
 });
-test('holding on her eyes 4 s is coverEyes; on her cheek it is longPress', () => {
+test('holding on her eyes 4 s is coverEyes; on her cheek it is hold', () => {
   const taps = createTaps();
   taps.down(1, 50, 50, 0, 'eyes'); assert.deepEqual(taps.up(1, 4000), [{ type: 'coverEyes', region: 'eyes' }]);
-  taps.down(2, 300, 300, 10000, 'cheek'); assert.deepEqual(taps.up(2, 14000), [{ type: 'longPress', region: 'cheek' }]);
+  taps.down(2, 300, 300, 10000, 'cheek'); assert.deepEqual(taps.up(2, 14000), [{ type: 'hold', region: 'cheek' }]);
   taps.down(3, 50, 50, 20000, 'eyes'); assert.deepEqual(taps.up(3, 21000), [{ type: 'longPress', region: 'eyes' }]);
 });
 
@@ -195,16 +184,16 @@ function fakeBrowser() {
 }
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
-test('enableMedia without mediaDevices returns false/false and can retry later', async () => {
+test('enableMedia without mediaDevices returns cam false and can retry later', async () => {
   const b = fakeBrowser();
   let gum;
   const s = startSenses({ emit() {}, getMode: () => 'idle', getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
-  assert.deepEqual(await s.enableMedia(), { mic: false, cam: false });
+  assert.deepEqual(await s.enableMedia(), { cam: false });
   b.ok = false; gum = b.getUserMedia;
-  assert.deepEqual(await s.enableMedia(), { mic: false, cam: false });
+  assert.deepEqual(await s.enableMedia(), { cam: false });
   b.ok = true;
-  assert.deepEqual(await s.enableMedia(), { mic: true, cam: true });
-  assert.deepEqual(s.available(), { motion: false, cam: true, mic: true });
+  assert.deepEqual(await s.enableMedia(), { cam: true });
+  assert.deepEqual(s.available(), { motion: false, cam: true });
   assert.equal(b.ticks.length, 1, 'one sampler');
   await s.enableMedia(); assert.equal(b.ticks.length, 1, 'still one sampler');
   b.done();
@@ -217,22 +206,12 @@ test('tracks stop outside live modes and come back', async () => {
   const first = [...b.made], callsBefore = b.calls;
   mode = 'busy'; b.ticks[0](); await flush();
   assert.ok(first.every((t) => t.stopped), 'tracks stopped');
-  assert.deepEqual(s.available(), { motion: false, cam: false, mic: false });
+  assert.deepEqual(s.available(), { motion: false, cam: false });
   b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore, 'not re-acquired while busy');
   mode = 'idle'; b.ticks[0](); await flush(); await flush();
-  assert.equal(b.calls, callsBefore + 1, 're-acquired cam and mic once, in one request');
+  assert.equal(b.calls, callsBefore + 1, 're-acquired the camera once');
   b.ticks[0](); await flush(); assert.equal(b.calls, callsBefore + 1);
-  assert.deepEqual(s.available(), { motion: false, cam: true, mic: true });
-  b.done();
-});
-test('only granted kinds come back', async () => {
-  const b = fakeBrowser();
-  let mode = 'idle';
-  const gum = (c) => (c.audio ? Promise.reject(new Error('no mic')) : b.getUserMedia(c));
-  const s = startSenses({ emit() {}, getMode: () => mode, getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
-  assert.deepEqual(await s.enableMedia(), { mic: false, cam: true });
-  mode = 'busy'; b.ticks[0](); await flush(); mode = 'idle'; b.ticks[0](); await flush(); await flush();
-  assert.deepEqual(s.available(), { motion: false, cam: true, mic: false });
+  assert.deepEqual(s.available(), { motion: false, cam: true });
   b.done();
 });
 test('available().motion false until a motion event with data', () => {
@@ -255,10 +234,10 @@ test('a failing re-acquire backs off instead of retrying every sample', async ()
   b.ok = false; mode = 'idle';
   const before = b.calls;
   for (let i = 0; i < 300; i++) { t += 100; b.ticks[0](); await flush(); } // 30 s of samples
-  const tries = (b.calls - before) / 3; // one combined request, then cam and mic apart, per try
+  const tries = b.calls - before; // one camera request per try
   assert.ok(tries >= 1 && tries <= 6, 'tries in 30 s: ' + tries);
   b.ok = true; for (let i = 0; i < 700; i++) { t += 100; b.ticks[0](); await flush(); }
-  assert.deepEqual(s.available(), { motion: false, cam: true, mic: true }, 'recovers later');
+  assert.deepEqual(s.available(), { motion: false, cam: true }, 'recovers later');
   b.done();
 });
 
@@ -270,33 +249,13 @@ test('shake: a vigorous phone shake (~19 m/s²) counts as hard', () => {
   assert.equal(createShake().feed(10.5, 0, 0, 0), 'light');
 });
 
-test('cam: a hand waving on one side of the frame (never crossing the middle) is a wave', () => {
-  const c = createCamDetector(), out = [];
-  [0.62, 0.86, 0.62, 0.86, 0.62].forEach((cx, i) => out.push(c.feed(0.4, cx, 0.1, i * 250)));
-  assert.ok(out.includes('wave'), out.join());
-});
-test('cam: a slow drift across the frame or a small jitter is not a wave', () => {
-  let c = createCamDetector(), out = [];
-  for (let i = 0; i <= 10; i++) out.push(c.feed(0.4, 0.2 + i * 0.06, 0.1, i * 200));
-  assert.ok(!out.includes('wave'), 'drift: ' + out.join());
-  c = createCamDetector(); out = [];
-  for (let i = 0; i < 20; i++) out.push(c.feed(0.4, i % 2 ? 0.46 : 0.54, 0.1, i * 150));
-  assert.ok(!out.includes('wave'), 'jitter: ' + out.join());
-});
 
-test('enableMedia asks for the camera and the mic in one request (one permission prompt)', async () => {
+test('enableMedia asks for the camera only, never the microphone', async () => {
   const b = fakeBrowser();
   const s = startSenses({ emit() {}, getMode: () => 'idle', getUserMedia: () => b.getUserMedia, audioContext: () => b.audio, setInterval: b.setInterval });
-  assert.deepEqual(await s.enableMedia(), { mic: true, cam: true });
+  assert.deepEqual(await s.enableMedia(), { cam: true });
   assert.equal(b.calls, 1);
-  assert.ok(b.asked[0].video && b.asked[0].audio, JSON.stringify(b.asked[0]));
-  b.done();
-});
-test('the mic is asked for even when the camera is refused', async () => {
-  const b = fakeBrowser();
-  const gum = (c) => (c.video ? Promise.reject(new Error('no camera')) : b.getUserMedia(c));
-  const s = startSenses({ emit() {}, getMode: () => 'idle', getUserMedia: () => gum, audioContext: () => b.audio, setInterval: b.setInterval });
-  assert.deepEqual(await s.enableMedia(), { mic: true, cam: false });
+  assert.ok(b.asked[0].video && !b.asked[0].audio, JSON.stringify(b.asked[0]));
   b.done();
 });
 
@@ -308,7 +267,7 @@ test('hidden tab: media is released, nothing is sampled, and "back" is emitted o
   const tracks = [...b.made], calls = b.calls;
   document.hidden = true; b.listeners.visibilitychange();
   for (let i = 0; i < 20; i++) { t += 100; b.ticks[0](); await flush(); }
-  assert.ok(tracks.every((tr) => tr.stopped), 'camera + mic released while hidden');
+  assert.ok(tracks.every((tr) => tr.stopped), 'camera released while hidden');
   assert.equal(b.calls, calls, 'not re-acquired while hidden');
   b.listeners.devicemotion({ acceleration: { x: 40, y: 0, z: 0 } });
   t = 3000; document.hidden = false; b.listeners.visibilitychange();
@@ -316,4 +275,23 @@ test('hidden tab: media is released, nothing is sampled, and "back" is emitted o
   b.ticks[0](); await flush(); await flush();
   assert.ok(b.calls > calls, 're-acquired after return');
   b.done();
+});
+
+/* ---- chapters (2026-12-04): chip3, hold ---- */
+test('three forehead taps within 4 s emit chip3', () => {
+  const taps = createTaps(), out = [];
+  for (const t of [0, 1500, 3000]) { taps.down(1, 100 + t / 10, 50, t, 'forehead'); out.push(...taps.up(1, t + 80)); }
+  assert.deepEqual(out.map((e) => e.type), ['tap:forehead', 'tap:forehead', 'tap:forehead', 'chip3']);
+});
+test('three forehead taps over 5 s do not', () => {
+  const taps = createTaps(), out = [];
+  for (const t of [0, 2500, 5000]) { taps.down(1, 100 + t / 10, 50, t, 'forehead'); out.push(...taps.up(1, t + 80)); }
+  assert.ok(!out.some((e) => e.type === 'chip3'), out.map((e) => e.type).join());
+});
+test('hold 2 s on cheek → hold, 1 s → longPress, 4 s on eyes → coverEyes', () => {
+  const taps = createTaps();
+  taps.down(1, 300, 300, 0, 'cheek'); assert.deepEqual(taps.up(1, 2000), [{ type: 'hold', region: 'cheek' }]);
+  taps.down(2, 300, 300, 10000, 'cheek'); assert.deepEqual(taps.up(2, 11000), [{ type: 'longPress', region: 'cheek' }]);
+  taps.down(3, 50, 50, 20000, 'eyes'); assert.deepEqual(taps.up(3, 24000), [{ type: 'coverEyes', region: 'eyes' }]);
+  taps.down(4, 50, 50, 30000, 'eyes'); assert.deepEqual(taps.up(4, 32500), [{ type: 'longPress', region: 'eyes' }]);
 });
