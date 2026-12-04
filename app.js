@@ -4,6 +4,8 @@
  */
 import { Nova } from './nova.js?v=1796368547';
 import { createMind } from './mind.js?v=1796368547';
+import { createDirector } from './director.js?v=1796368547';
+import { recognize, normalise } from './shapes.js?v=1796368547';
 import * as story from './story.js?v=1796368547';
 import { startSenses, createTaps } from './senses.js?v=1796368547';
 import { createProgress } from './progress.js?v=1796368547';
@@ -871,6 +873,12 @@ import { makeScenes } from './scenes.js?v=1796368547';
   /* Nova (nova.js); idle "dreaming" when untouched                      */
   /* ------------------------------------------------------------------ */
   const HINT_IDLE = 'PLACE YOUR FINGER ON THE SCANNER';
+  // the idle hint line: her story's prompt while a chapter waits on you, else the scanner hint
+  let storyPrompt = null;
+  function showIdleHint() {
+    hint.classList.toggle('story', !!storyPrompt);
+    hint.textContent = storyPrompt || HINT_IDLE;
+  }
   const novaEl = $('#nova');
   const IDLE_MS = (parseFloat(params.get('idle')) || 5) * 1000; // back to dreaming after this long without any action
   const lineEl = $('#line');
@@ -919,14 +927,14 @@ import { makeScenes } from './scenes.js?v=1796368547';
   const speakOrLips = (text) => { if (!Audio.speak(text)) silentLips(text); };
   Nova.init(novaEl);
   // what this visitor has found (kept across visits) and the background it paints
-  const progress = createProgress({ memories: story.MEMORIES });
+  const progress = createProgress({ chapters: story.CHAPTERS });
   if (params.get('reset') === '1') {
     progress.reset(); params.delete('reset');
     history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
   }
   progress.startVisit();
   const layers = createLayers();
-  layers.set(progress.found);
+  layers.set(progress.found, progress.shapes);
   Nova.setWarmth(progress.found.length / 10);
   const askEl = $('#ask');
 
@@ -934,12 +942,16 @@ import { makeScenes } from './scenes.js?v=1796368547';
     say: showLine,
     discover: (id) => { // a memory comes back: glitch, her world changes, a little buzz
       glitchDom(); Nova.glitch();
-      layers.add(id, performance.now());
+      layers.add(id, performance.now(), progress.shapes[id]);
       Nova.setWarmth(progress.found.length / 10);
       buzz([20, 40, 20]);
     },
     chime: () => Audio.chime(),
     ask: () => { askEl.hidden = false; },
+    prompt: (text) => { // her story's on-screen prompt (H3), cleared when the chapter moves on
+      storyPrompt = text || null;
+      if (app.dataset.state === 'idle' && !app.classList.contains('dreaming')) showIdleHint();
+    },
     feel: (name, ms) => Nova.feel(name, ms),
     sign: (k) => Nova.act('sign', k),
     base: (face, amt) => Nova.setBase(face, amt),
@@ -948,29 +960,27 @@ import { makeScenes } from './scenes.js?v=1796368547';
   if (tracing) window.__actor = actor;
 
   // her mind decides when she speaks, feels or acts; her senses tell it what you do
-  const mind = createMind({
-    actor, story, now: () => performance.now(), progress,
-    avail: () => senses.available(),
-    canAsk: () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
-  });
+  // her story: which chapter is open, what she asks of you, when she hints (director.js)
+  const director = createDirector({ chapters: story.CHAPTERS, progress, now: () => performance.now(), avail: () => senses.available() });
+  const mind = createMind({ actor, story, now: () => performance.now(), progress, director });
   const mindMode = () => {
     const st = app.dataset.state;
     return st === 'idle' ? (app.classList.contains('dreaming') ? 'dream' : 'idle') : st === 'result' ? 'result' : 'busy';
   };
-  const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode, audioContext: () => Audio.context() });
-  if (tracing) { window.__mind = mind; window.__senses = senses; window.__progress = progress; window.__layers = layers; }
+  const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode });
+  if (tracing) { window.__mind = mind; window.__director = director; window.__senses = senses; window.__progress = progress; window.__layers = layers; }
   const answerAsk = async (yes) => {
     askEl.hidden = true;
     let ok = false;
-    if (yes) { const r = await senses.enableMedia(); ok = r.mic || r.cam; }
+    if (yes) { const r = await senses.enableMedia(); ok = r.cam; }
     mind.event({ type: 'media', ok });
   };
   // switching away: the line she was saying stops (the mind says a cut memory line again when you're back)
   document.addEventListener('visibilitychange', () => { if (document.hidden && lineDone) { endLine(true); Audio.stopVoice(); } });
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796368547').then((m) => m.startDebug({ mind, senses, progress }));
-  Audio.onSpeech = (on) => { Nova.talk(on); senses.setHerVoice(on); };
+  if (params.get('debug') === '1') import('./debug.js?v=1796368547').then((m) => m.startDebug({ mind, director, senses, progress }));
+  Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
 
@@ -980,6 +990,7 @@ import { makeScenes } from './scenes.js?v=1796368547';
     app.classList.add('dreaming');
     placeNova('dream');
     Nova.setMode('dream');
+    hint.classList.remove('story');
     hint.textContent = 'SWIPE TO WAKE NOVA';
     setIntensity(0.45);
   }
@@ -990,7 +1001,7 @@ import { makeScenes } from './scenes.js?v=1796368547';
     app.classList.remove('dreaming');
     if (lineDone) { endLine(true); Audio.stopVoice(); } // voice and text go together
     hint.classList.remove('error');
-    hint.textContent = HINT_IDLE;
+    showIdleHint();
     setIntensity(1);
     placeNova('awake');
     Nova.setMode('awake');
@@ -1174,26 +1185,24 @@ import { makeScenes } from './scenes.js?v=1796368547';
     abortTimer = setTimeout(() => {
       if (app.dataset.state !== 'idle') return;
       hint.classList.remove('error');
-      hint.textContent = HINT_IDLE;
+      showIdleHint();
       log.textContent = '';
     }, 1800);
   }
 
-  let scans = 0; // readings this visit
+  let scanPred = null; // the prediction of the reading on screen: the story hears of it when you come home
   async function completeScan() {
     const my = ++run;
-    scans++;
     setState('decrypting');
     buzz([30, 60, 120]);
     beep(880, 0.12, 'triangle', 0.05);
     setTimeout(() => beep(1320, 0.18, 'triangle', 0.05), 120);
     pushLog('> IDENTITY CONFIRMED');
     const a = analyze();
-    const pred = choose(a.seed, {
-      forceLegendary: params.get('legendary') === '1',
-      found: progress.found.length, seenBleed: progress.seenBleed, ended: progress.ended, endingReady: mind.endingReady(),
-      forceBleed: tracing && window.__forceBleed === true,
-    });
+    // a story chapter may ask for this reading: it glitches into her memory, or it is her own future
+    const pred = choose(a.seed, { forceLegendary: params.get('legendary') === '1', forcedId: mind.forcedPrediction() });
+    mind.event({ type: 'readingStarted' });
+    scanPred = pred;
     Audio.want(readout(pred)); // ~5 s of decrypt and trance before she reads it: enough to fetch its clip
     setIntensity(8);
     // she gasps as your print streams into her
@@ -1242,21 +1251,19 @@ import { makeScenes } from './scenes.js?v=1796368547';
     Audio.music.setMode('result');
     glitchDom();
     buzz(pred.legendary ? [80, 40, 80, 40, 300] : [80, 40, 200]);
-    if (pred.bleed) progress.markBleed(pred.id);
-    // her own future: what this device could never reach is told on the card, then everything is hers again
-    const woven = pred.ending ? mind.unreachable() : [];
+    // her own future: the memories you didn't pick are told on the card as a bonus
+    const woven = pred.ending ? mind.skipped() : [];
     if (pred.ending) {
-      woven.forEach((id) => progress.add(id, true));
       progress.setEnded();
-      layers.set(progress.found);
+      layers.set(progress.found, progress.shapes);
       Nova.setWarmth(1);
     }
     showResult(pred, my, a, woven);
     shockwave(W / 2, FY(), pred.accent);
   }
 
-  // the ending's woven memories: a framing line, then that memory's own lines
-  const wovenLines = (ids) => ids.flatMap((id) => [{ text: story.ENDING_WOVEN[id].text, frame: true },
+  // the ending's bonus memories: a framing line, then that memory's own lines
+  const wovenLines = (ids) => ids.flatMap((id, i) => [{ text: story.BONUS_FRAMES[i % story.BONUS_FRAMES.length].text, frame: true },
     ...story.MEMORIES.find((m) => m.id === id).lines.map((l) => ({ text: l.text }))]);
   // the readout, then each woven line in order; stops when the reading is left (run token)
   function speakChain(texts, my, i = 0) {
@@ -1331,8 +1338,9 @@ import { makeScenes } from './scenes.js?v=1796368547';
     idleT = 0;
     log.textContent = '';
     hint.classList.remove('error');
-    hint.textContent = HINT_IDLE;
-    if (scans >= 2) { const n = scans; setTimeout(() => mind.event({ type: 'rescan', n }), 900); } // back for yet another future
+    showIdleHint();
+    // back home from a reading: her story hears which card it was (a chapter's reading, or the first one's ask)
+    if (scanPred) { const id = scanPred.id; scanPred = null; mind.event({ type: 'readingDone', id }); }
   }
 
   /* ------------------------------------------------------------------ */
@@ -1382,6 +1390,55 @@ import { makeScenes } from './scenes.js?v=1796368547';
   window.addEventListener('touchmove', (e) => { const t = e.touches[0]; if (t) for (const id of onNova) taps.move(id, t.clientX, t.clientY); }, { capture: true, passive: true });
   window.addEventListener('touchend', (e) => { if (e.touches.length === 0) for (const id of [...onNova]) tapUp({ pointerId: id }); }, { capture: true });
 
+  // Drawing (spec §7): a stroke after her greeting, anywhere but the scanner or a button (a phone has little bare
+  // background, so a stroke may cross her too: the shape guards keep taps and rubs on her from ever counting). It
+  // glows cyan as you draw; a recognised heart, star or circle flashes magenta and goes to her story.
+  let drawing = null;
+  window.addEventListener('pointerdown', (e) => {
+    // dreaming after her greeting counts too: she drifts off 5 s after your last touch, long before her hints come,
+    // so the stroke that wakes her is also the drawing she asked for
+    if (drawing || app.dataset.state !== 'idle' || !greeted) return;
+    if (e.target.closest && e.target.closest('#pad, button, #ask, #nova-debug')) return;
+    drawing = { id: e.pointerId, pts: [{ x: e.clientX, y: e.clientY, t: performance.now() }], color: '#00f0ff', fadeFrom: null };
+    strokeGlow(drawing);
+  }, { capture: true });
+  window.addEventListener('pointermove', (e) => {
+    if (!drawing || e.pointerId !== drawing.id) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const ce of evs.length ? evs : [e]) drawing.pts.push({ x: ce.clientX, y: ce.clientY, t: performance.now() });
+  }, { capture: true });
+  const endStroke = (e) => {
+    if (!drawing || (e && e.pointerId !== drawing.id)) return;
+    const d = drawing; drawing = null;
+    d.fadeFrom = performance.now();
+    if (d.pts.length < 8) return;
+    const r = recognize(d.pts, { short: Math.min(innerWidth, innerHeight) });
+    if (tracing) { window.__lastShape = r; window.__lastStroke = d.pts; }
+    if (r.shape) {
+      d.color = '#ff2bd6'; // recognised: the stroke flashes magenta
+      buzz(20);
+      if (app.classList.contains('dreaming')) wake(); // drawn on her while she dozed: no swipe woke her
+      mind.event({ type: 'draw:' + r.shape, points: normalise(d.pts) });
+    } else if (r.near) mind.event({ type: 'draw:near', near: r.near });
+  };
+  window.addEventListener('pointerup', endStroke, { capture: true });
+  window.addEventListener('pointercancel', (e) => { if (drawing && e.pointerId === drawing.id) { drawing.fadeFrom = performance.now(); drawing = null; } }, { capture: true });
+  function strokeGlow(d) {
+    const FADE = 1500;
+    addFx({
+      step() {
+        const k = d.fadeFrom === null ? 1 : 1 - (performance.now() - d.fadeFrom) / FADE;
+        if (k <= 0) return false;
+        octx.globalCompositeOperation = 'lighter'; octx.lineCap = 'round'; octx.lineJoin = 'round';
+        for (const [w, a, c] of [[14, 0.3, d.color], [3, 1, '#ffffff']]) {
+          octx.strokeStyle = c; octx.globalAlpha = a * k; octx.lineWidth = w;
+          octx.beginPath(); d.pts.forEach((p, i) => (i ? octx.lineTo(p.x, p.y) : octx.moveTo(p.x, p.y))); octx.stroke();
+        }
+        return true;
+      },
+    });
+  }
+
   // Dreaming: a swipe (or a tap) elsewhere wakes the oracle. Sound can only be unlocked when the finger
   // lifts, so the greeting is spoken at the end of the waking gesture.
   let lastMove = null, swipe = null, greeted = false;
@@ -1405,7 +1462,7 @@ import { makeScenes } from './scenes.js?v=1796368547';
     Audio.unlock();
     if (greeted) return;
     Audio.powerUp();
-    const g = progress.ended ? story.GREETINGS.ended : progress.visits > 1 ? (progress.found.length ? story.GREETINGS.returningFound : story.GREETINGS.returning) : story.GREETINGS.first;
+    const g = progress.ended ? story.GREETINGS.ended : progress.visits > 1 ? (progress.chapter > 0 ? story.GREETINGS.returningFound : story.GREETINGS.returning) : story.GREETINGS.first;
     speakOrLips(g.say || g.text);
     if (tracing) window.__greeting = g.say || g.text;
     requestTilt();
@@ -1564,4 +1621,4 @@ import { makeScenes } from './scenes.js?v=1796368547';
     if (!q) startDreaming(); // same frame as the screen starts to fade: the scanner is never seen on the way in
     Audio.prefetch(voiceOrder({ story, readouts: ALL.map(readout), year: YEAR }));
   });
-  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze(), p.ending ? mind.unreachable() : []); } }
+  if (q) { const p = ALL.find((x) => x.id === q); if (p) { run++; showResult(p, run, analyze(), p.ending ? mind.skipped() : []); } }

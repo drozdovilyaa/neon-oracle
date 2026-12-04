@@ -264,6 +264,8 @@ body:has(#app[data-state="result"]) #fx { opacity: .5; }
 }
 [data-state="idle"] .hint { animation: blinkText 1.4s steps(2) infinite; }
 @keyframes blinkText { 50% { opacity: .35; } }
+.hint.story { color: var(--mag); text-shadow: 0 0 10px var(--mag); animation: storyPulse 2.4s ease-in-out infinite !important; }
+@keyframes storyPulse { 50% { opacity: .55; } }
 .hint.error { color: var(--red); text-shadow: 0 0 10px var(--red); animation: none !important; }
 [data-state="decrypting"] .hint { color: var(--yel); text-shadow: 0 0 10px var(--yel); }
 
