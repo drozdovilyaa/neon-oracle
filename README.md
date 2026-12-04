@@ -6,8 +6,8 @@
 > - **Emotions** (`nova/face.js`): a face rig mixes the model's brow, eye and mouth shapes into 16 expressions (smile, joy ^^, giggle, excited, surprised, shock, pout, smug, shy, love, thinking, sleepy, yawn, humming, fang grin, glassy hypnotic stare), each with body language (nods, bounces, shy looks down, sulky looks away) and anime signs drawn in code: ! ? ♥ ✦ ♪ anger mark, z, plus cheek blush.
 > - **Feels like a call**: she breathes, makes small head movements, blinks (sometimes twice) and keeps eye contact while you tilt the phone; her hair swings with physics.
 > - **A mind of her own** (`mind.js`): she is quiet by default. Now and then she glances around or tilts her head; rarely she says something, and after a long quiet spell she may tell a short story about a future she saw. Her mood (affection, annoyance) shapes her resting face and fades back over a few minutes. Swipe to wake her: she startles, then smiles. After 5 s without action she goes back to dreaming.
-> - **She reacts to you** (`senses.js`, words in `story.js`): tap her hair, forehead chip, cheek, nose, eyes, mouth or earpiece; pat her head; hold a finger on her; spam taps (she sulks and ignores you for a while); shake the phone (dizzy, then angry); turn it upside down, lay it flat (she looks up at you), put it face down, pick it up again; leave the app and come back. Repeating something escalates her reaction. With the camera and microphone she also hears you talk, notices a covered lens and waves back.
-> - **Her memories** (`mind.js`, words in `story.js`, background in `layers.js`): ten interactions each bring back one of her memories, and each memory adds a faint layer to the home background (a window, a star doodle, a skyline in a blackout, …) and warms her hair a little. The first comes when you simply stay still with her for a while after waking her; then she asks to see and hear you (a `LET HER SEE · HEAR` button). Some memories need others first, and she drops hints about what to try. Without a motion sensor or camera, touch works instead: rub her fast to shake her up, hold a finger over her eyes, stroke her face slowly side to side. What you found is kept in this browser (`localStorage`); `?reset=1` starts over.
+> - **She reacts to you** (`senses.js`, words in `story.js`): tap her hair, forehead chip, cheek, nose, eyes, mouth or earpiece; pat her head; hold a finger on her; spam taps (she sulks and ignores you for a while); shake the phone (dizzy, then angry); turn it upside down, lay it flat (she looks up at you), put it face down, pick it up again; leave the app and come back; draw a heart, a star or a circle with your finger. Repeating something escalates her reaction. With the camera she notices when you cover the lens (the microphone is not used).
+> - **Her story** (`director.js`, words in `story.js`, background in `layers.js`): she is Mia, and her memories come back chapter by chapter (see *Her story* below). Each chapter offers two things to try; either one brings back a memory, adds a faint layer to the home background and opens the next chapter. She hints at what to try, and after a while the hint also shows on screen in magenta. What you found is kept in this browser (`localStorage`); `?reset=1` starts over.
 > - **Scan**: she looks down at your finger and gets more surprised as the scan fills, gasps as your print streams into her, then leans in for the trance: "look into my eyes", wide-open unblinking stare, irises glowing with the spiral.
 > - **Prediction**: her hair and eyes glow in the prediction's colour and she takes its mood (a wink for luck, a pulsing smile for health, humming for creativity…), then reads the prophecy aloud.
 > - **Voice**: every line is a pre-generated neural-voice clip (`voice/`); her mouth follows a lip-sync track made from each clip (a/i/u/e/o mouth shapes, 30 per second).
@@ -55,9 +55,30 @@ The prediction is derived from your reading (touch data + time).
 
 The same prediction never comes up twice in a row.
 
-**SIGNAL BLEED**: once you have found 3, 6 and 9 of her memories, a reading can glitch (1 in 4) into one of her own: red glyph rain torn open on the layers she remembers. Each of the three is seen once.
+## Her story
 
-**Her own future**: when every memory this device can reach is found, the next reading is hers: *MIA // HER OWN FUTURE*. The room dissolves into a dawn sky, and the memories your phone could never reach (no mic, no motion sensor…) are told on the card instead. After it the home rain turns warm, and she greets you by her real name. `START OVER` on that card forgets everything.
+The whole story takes about 10 minutes and is meant to stay under 15. Each memory is a few lines, then a short breather, then the next chapter opens with a line from her. If you do nothing she hints: a second hint after 15 s, a third with the on-screen prompt after 30 s, then one every 30 s. Leaving and coming back (or a reading) never sets off a burst of hints.
+
+| Chapter | She wants | Option A → memory | Option B → memory |
+|---|---|---|---|
+| Prologue | you, still | stay still 8 s after she asks → *window* | — (a reading first makes her ask) |
+| 1. Kai | someone she remembers | pat her hair → *kai* | draw a heart → *heart* |
+| 2. Blackout | that night | cover the camera (or hold a finger on her eyes 4 s) → *blackout* | draw a star → *stars* |
+| 3. Halcyon | the chip | tap her forehead chip 3× → *chip* | a reading: SIGNAL BLEED // 01 → *form* |
+| 4. Room 7 | the round light | draw a circle → *ceiling* | hold a finger on her 2 s → *room7* |
+| 5. Alone | did anyone come? | leave the app 5 s and come back → *chair* | a reading: SIGNAL BLEED // 02 → *visits* |
+| 6. Face | her real face | cover the camera (or her eyes) → *name* | a reading: SIGNAL BLEED // 03 → *nametag* |
+| Finale | her own future | a reading: *MIA // HER OWN FUTURE* | |
+
+Phone motion also counts where there is a sensor (never hinted): shaking it hard 3× in chapter 2, laying it flat or face down in chapter 4.
+
+**The camera** is asked for once, when chapter 2 opens (`LET HER SEE`); it is only used to tell when the lens is covered. Declined, her eyes stand in for the lens.
+
+**Drawing**: once she is awake (or dreaming after the first greeting), draw one stroke anywhere except the scanner and buttons. A recognised heart, star or circle flashes magenta; the shape you drew is kept and painted into its memory's background layer. A near miss gets a nudge from her, only when that shape is what the chapter wants.
+
+**SIGNAL BLEED**: in chapters 3, 5 and 6 a reading glitches into one of her own memories: red glyph rain torn open on the layers she remembers. The memory is told when you come home.
+
+**Her own future**: the finale's reading is hers: *MIA // HER OWN FUTURE*. The room dissolves into a dawn sky and the card tells what happened, then every memory you didn't pick, as a bonus. After it the home rain turns warm, and she greets you by her real name. `START OVER` on that card forgets everything.
 
 ## Tech
 
@@ -71,11 +92,13 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 - `nova.js`: Nova, the 3D oracle (behaviour, expressions, lip-sync, moods); exports the `Nova` API that `app.js` drives
 - `nova/`: the model (`nova.vrm`), its runtime restyle (`style.js`), the face rig and emotions (`face.js`), vendored three.js + three-vrm, and `CREDITS.md`
 - `tools/visemes.py`: regenerates `voice/visemes.json` from the clips (`python3 tools/visemes.py voice`; needs ffmpeg and numpy)
-- `mind.js`: Nova's director — when she speaks, feels and acts (pacing, escalation, mood); pure logic, unit-tested
-- `senses.js`: motion, phone pose, leaving the app, taps on her, microphone and camera → events for the mind
+- `mind.js`: when Nova speaks, feels and acts (pacing, escalation, mood); pure logic, unit-tested
+- `director.js`: the story director — which chapter is open, what completes it, and the hint ladder; pure logic, unit-tested
+- `shapes.js`: recognises a drawn heart, star or circle (a $1-unistroke matcher); pure logic, unit-tested
+- `senses.js`: motion, phone pose, leaving the app, taps on her (chip ×3, hold), a covered camera → events for the mind
 - `story.js`: everything she says and how she reacts, as data
-- `progress.js`: what a visitor has found, kept across visits, and the order memories unlock in
-- `layers.js`: the ten background layers her memories paint over the glyph rain
+- `progress.js`: where a visitor is in the story (chapter, picked memories, drawn shapes), kept across visits
+- `layers.js`: the background layers her memories paint over the glyph rain (drawn shapes included)
 - `voice-plan.js`: every line she can say, in the order the clips load (a starter pack, then reactions and hints, memories, stories, predictions)
 - `debug.js`: the `?debug=1` panel
 - `tools/voice/`: renders voice clips for new lines (see its README)
@@ -83,8 +106,8 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 
-Tests: `npm test` (unit tests: mind, memories, progress, layers, scenes, predictions, senses, story, voice plan, voice coverage) and the browser tests in
-`tests/e2e/` (`node tests/e2e/stage2.cjs`, `stage1.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`, `stage4.cjs`; Playwright + Chromium).
+Tests: `npm test` (unit tests: mind, director, shapes, memories, progress, layers, scenes, predictions, senses, story, voice plan, voice coverage) and the browser tests in
+`tests/e2e/` (`node tests/e2e/chapters.cjs`, `stage2.cjs`, `stage1.cjs`, `hidden.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`, `stage4.cjs`; Playwright + Chromium).
 
 ### URL switches
 
@@ -93,14 +116,14 @@ Tests: `npm test` (unit tests: mind, memories, progress, layers, scenes, predict
 | `?p=<id>` | jump straight to a prediction: `wealth`, `love`, `travel`, `career`, `health`, `knowledge`, `luck`, `network`, `change`, `creativity`, `golden`, `zeroday`, `overclock`, `garden`, `market`, `tide`, `ascent`, `ghost`, `orbit`, `arcade`, `koi`, `rain`, `key`, `bleed1`…`bleed3`, `mia` (the ending; does not change progress) |
 | `?legendary=1` | force the next reading to be legendary |
 | `?idle=<seconds>` | how long without action before Nova goes back to dreaming (default 5) |
-| `?debug=1` | panel with her mind state and live sensor values, buttons to fire any reaction or unlock any memory, a progress reset, and switches for motion and mic + camera |
+| `?debug=1` | panel with her mind state and live sensor values, the story state, buttons to jump to any chapter or fire any trigger, a progress reset, and switches for motion and the camera |
 | `?reset=1` | forget the memories this browser has found and start over |
 
 ### Device notes
 
 - **Sound on iPhone** is unlocked when you lift your finger at the end of the waking swipe or tap (iOS won't start audio from a long press). Audio plays even with the silent switch on (iOS 16.4+; older iOS uses a fallback).
 - **Voice** is pre-generated (Kokoro-82M, voice af_heart, lifted to a lighter anime tone), so it sounds the same on every phone. `voice/lines.json` maps each line's text to its clip; text without a clip stays silent.
-- **Loading**: an `ESTABLISHING LINK n%` screen shows until her model, the line lists and a starter pack of about ten clips (greetings, the permission question, her first memory, a few taps) are in, for 0.4 s at least and 25 s at most (a model that fails gives `NO SIGNAL` and the scanner still works). Every other clip then downloads one at a time in story order: reactions and hints, memories, stories, predictions. A line whose clip hasn't arrived yet shows with her lips moving silently; its voice never starts late.
+- **Loading**: an `ESTABLISHING LINK n%` screen shows until her model, the line lists and a starter pack of about ten clips (greetings, the prologue, her first memory, the first chapter's opener, a few taps) are in, for 0.4 s at least and 25 s at most (a model that fails gives `NO SIGNAL` and the scanner still works). Every other clip then downloads one at a time in story order: chapter lines and hints, memories, stories, predictions. A line whose clip hasn't arrived yet shows with her lips moving silently; its voice never starts late.
 - **Vibration** works on Android only; iOS doesn't expose it.
 - **Touch size and pressure** depend on what the browser reports. When they aren't available, the log shows `PRINT MASKED` or `(EST)`.
 
