@@ -10,8 +10,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from './nova/vendor/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from './nova/vendor/three-vrm.module.min.js';
-import { styleNova } from './nova/style.js?v=1796364970';
-import { createFace, FACES } from './nova/face.js?v=1796364970';
+import { styleNova } from './nova/style.js?v=1796368547';
+import { createFace, FACES } from './nova/face.js?v=1796368547';
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)], rand = (a, b) => a + Math.random() * (b - a);
 const ease = (c, t, dt, tau) => c + (t - c) * (1 - Math.exp(-dt / tau));
@@ -294,11 +294,12 @@ function render(dt, t) {
   bone('hips').position.y = hipsY + bounce * 0.012;
   bone('chest').rotation.x = breath * 0.015;
   bone('leftShoulder').rotation.z = breath * 0.02 + bounce * 0.05; bone('rightShoulder').rotation.z = -breath * 0.02 - bounce * 0.05;
-  // waving: the right arm comes up in front of her, beside her face, and the hand swings
+  // waving: the forearm comes up in front of her, the hand beside her cheek and in front of her hair, palm to you
+  // (thumb toward her face); it rocks outward and back, never over her eye (tests/e2e/wave.cjs)
   const we = (nowT - act.waveAt) / 2200, w = we >= 0 && we < 1 ? Math.min(1, we * 5, (1 - we) * 5) : 0;
-  // the upper arm swings well forward (x) so the arm and hand pass in front of her hair, palm to the camera
-  bone('rightUpperArm').rotation.set(1.1 * w, -1.2 * w, 1.2 - 0.5 * w);
-  bone('rightLowerArm').rotation.set(-0.4 * w, -0.8 * w, 0.15 + (-1.7 + 0.35 * Math.sin(nowT * 0.02) - 0.15) * w);
+  bone('rightUpperArm').rotation.set(0.26 * w, 1.46 * w, 1.2 - 1.1 * w);
+  bone('rightLowerArm').rotation.set(0.19 * w, (0.33 + 0.15 * Math.sin(nowT * 0.02)) * w, 0.15 - 2.34 * w);
+  bone('rightHand').rotation.set(-0.39 * w, -0.03 * w, -0.12 * w);
 
   // blink (sometimes double); none while she hypnotises you
   let blink = 0;
@@ -394,6 +395,27 @@ export const Nova = {
     const chin = P([0, -0.03, 0.08]);
     if (y > chin.y && y < chin.y + headW * 2.5 && Math.abs(x - chin.x) < headW * 1.6) return 'body';
     return null;
+  },
+  // where her right hand is (tests/e2e/wave.cjs): palm toward the camera (-1..1), thumb toward her face,
+  // cm in front of her head, sideways / up from her head in head widths (- = her right), elbow inside the picture
+  handPose() {
+    if (!vrm) return null;
+    vrm.scene.updateMatrixWorld(true);
+    const H = vrm.humanoid, P = (n) => H.getRawBoneNode(n).getWorldPosition(new THREE.Vector3());
+    const head = P('head'), wrist = P('rightHand'), mid = P('rightMiddleProximal'), thumb = P('rightThumbProximal'), elbow = P('rightLowerArm');
+    const fing = mid.clone().sub(wrist).normalize(), th = thumb.clone().sub(wrist);
+    th.sub(fing.clone().multiplyScalar(th.dot(fing))).normalize();
+    const palm = th.clone().cross(fing).normalize(); // a right hand: thumb × fingers points out of the palm
+    const dir = camera.getWorldDirection(new THREE.Vector3()), dist = (p) => p.clone().sub(camera.position).dot(dir);
+    const scr = (p) => p.clone().project(camera), hs = scr(head), ms = scr(mid), ts = scr(thumb), ws = scr(wrist), es = scr(elbow);
+    const hw = Math.abs(scr(styled.head.localToWorld(new THREE.Vector3(0.09, 0.06, 0))).x - scr(styled.head.localToWorld(new THREE.Vector3(-0.09, 0.06, 0))).x);
+    return {
+      palm: +palm.dot(camera.position.clone().sub(mid).normalize()).toFixed(2),
+      thumbToFace: Math.sign(ts.x - ws.x) === Math.sign(hs.x - ws.x),
+      frontCm: Math.round((dist(head) - dist(mid)) * 100),
+      side: +((ms.x - hs.x) / hw).toFixed(2), up: +((ms.y - hs.y) / hw).toFixed(2),
+      elbowIn: Math.abs(es.x) <= 1 && Math.abs(es.y) <= 1.2,
+    };
   },
   // woken up: "!" startle, then a giggle
   startle() {
