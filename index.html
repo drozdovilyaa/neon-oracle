@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#05010d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nova">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Neon Oracle — place your finger on the scanner and receive your prediction for the year ahead.">
 <title>Neon Oracle: Nova</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -21,9 +27,13 @@
 <div class="scanlines" aria-hidden="true"></div>
 <canvas id="ov" aria-hidden="true"></canvas>
 <div id="veil" aria-hidden="true"></div>
+<p class="toast" id="toast" role="status" hidden></p>
 
 <main id="app" class="booting" data-state="idle">
   <header class="hud hud-top">
+    <button class="hud-btn install" id="install" type="button" hidden aria-label="Install Nova as an app">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10M7.5 10l4.5 4.5 4.5-4.5M5 19h14"/></svg>
+    </button>
     <button class="hud-btn snd" id="snd" type="button" aria-label="Sound" aria-pressed="true">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path class="spk" d="M3 9.5h4l5-4.5v14l-5-4.5H3z"/>

@@ -85,6 +85,7 @@ Phone motion also counts where there is a sensor (never hinted): shaking it hard
 Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js and three-vrm are vendored in `nova/vendor/`; the only external request is Google Fonts. Rendering is capped at about 60 fps (Nova at ~30 fps), and canvas resolution at 1.5×, to keep phones cool.
 
 - `index.html`: markup
+- `manifest.webmanifest`, `icons/`, `sw.js`: the installable, offline app (see *Install as an app*); `tools/pwa-icons.cjs` redraws the icons
 - `style.css`: neon styling, glitch text, scanner pad, card
 - `app.js` (ES module): state machine, touch reading, fingerprint, overlay effects, and the original canvas scenes
 - `predictions.js`: every prediction, legendary, bleed and the ending as data, and how the next one is chosen
@@ -106,8 +107,17 @@ Plain HTML, CSS, Canvas 2D and native ES modules, with no build step. three.js a
 
 Run it locally with `python3 -m http.server`, then open http://localhost:8000.
 
-Tests: `npm test` (unit tests: mind, director, shapes, memories, progress, layers, scenes, predictions, senses, story, voice plan, voice coverage) and the browser tests in
-`tests/e2e/` (`node tests/e2e/chapters.cjs`, `stage2.cjs`, `stage1.cjs`, `hidden.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`, `stage4.cjs`; Playwright + Chromium).
+Tests: `npm test` (unit tests: mind, director, pwa (manifest, icons, service worker), shapes, memories, progress, layers, scenes, predictions, senses, story, voice plan, voice coverage) and the browser tests in
+`tests/e2e/` (`node tests/e2e/chapters.cjs`, `pwa.cjs`, `stage2.cjs`, `stage1.cjs`, `hidden.cjs`, `lines.cjs`, `acts.cjs`, `debug.cjs`, `review.cjs`, `review2.cjs`, `stage3.cjs`, `stage4.cjs`; Playwright + Chromium).
+
+### Install as an app
+
+Nova is a PWA. Open the live site on a phone or desktop and use the round **download button** at the top right (next to the sound toggle): on Android and desktop Chrome/Edge it opens the browser's install prompt; on iPhone Safari it shows how (**Share → Add to Home Screen**). Installed, she opens full screen from the home screen with her own icon, and works **offline**.
+
+- `manifest.webmanifest` names the app and its icons (`icons/`, redrawn by `node tools/pwa-icons.cjs`); `index.html` links it and the iOS meta tags.
+- `sw.js` is the service worker (registered by `app.js`, not on `?test=1` / `?debug=1` so test runs never see stale files). On install it crawls `index.html` and every module, stylesheet and file they name into a cache (`nova-shell-<V>`) and the model into `nova-media`, so the first launch works with no network. Pages are network-first (a deploy shows straight away; offline falls back to the cached page); files with `?v=` are cache-first; voice clips and the model are stale-while-revalidate; Google Fonts are cached after first use. Voice clips are cached as the app prefetches them in the first minutes, so a clip she hasn't downloaded yet stays silent offline.
+- **When you deploy**, bump the `?v=` number everywhere as before (`sed` over `*.js` and `*.html`): `sw.js` carries the same number as `V`, so a bump also makes browsers install the new worker and drop the old shell cache (`tests/unit/pwa.test.mjs` fails if they drift apart).
+- Needs HTTPS (GitHub Pages is) or `localhost`.
 
 ### URL switches
 

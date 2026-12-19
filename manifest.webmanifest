@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Neon Oracle: Nova",
+  "short_name": "Nova",
+  "description": "Put your finger on the glass and Nova, a neon oracle, tells your future.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#05010d",
+  "theme_color": "#05010d",
+  "categories": ["entertainment", "games"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

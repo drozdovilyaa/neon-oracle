@@ -1583,6 +1583,28 @@ import { makeScenes } from './scenes.js?v=1796406624';
   });
   paintSnd();
 
+  // install as an app (manifest + sw.js): Chrome/Android/desktop offer a prompt we hold back and ask for ourselves;
+  // iPhone Safari has none, so the button shows how (Share → Add to Home Screen). Hidden once it runs installed.
+  const installBtn = $('#install'), toast = $('#toast');
+  let installEv = null, toastT = 0;
+  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const onIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const paintInstall = () => { installBtn.hidden = installed() || !(installEv || onIOS); };
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; paintInstall(); });
+  window.addEventListener('appinstalled', () => { installEv = null; paintInstall(); });
+  installBtn.addEventListener('click', async () => {
+    if (installEv) {
+      const ev = installEv; installEv = null; paintInstall();
+      try { await ev.prompt(); await ev.userChoice; } catch (e) { /* closed without choosing */ }
+      return;
+    }
+    toast.textContent = 'TAP SHARE, THEN “ADD TO HOME SCREEN”'; toast.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { toast.hidden = true; }, 7000);
+  });
+  paintInstall();
+  // offline + installable: the service worker (not while testing, so test runs never see stale files)
+  if ('serviceWorker' in navigator && !tracing) navigator.serviceWorker.register('sw.js').catch(() => {});
+
 
   /* ------------------------------------------------------------------ */
   /* Boot                                                                */

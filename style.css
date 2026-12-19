@@ -66,15 +66,16 @@ main {
   display: flex; flex-direction: column;
   padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
 }
-.hud { display: flex; justify-content: flex-end; color: var(--accent); }
-/* sound toggle: a small speaker icon */
-.hud-btn.snd {
+.hud { display: flex; justify-content: flex-end; gap: 8px; color: var(--accent); }
+/* round icon buttons: sound toggle (a small speaker) and install (a download arrow) */
+.hud-btn[hidden] { display: none; }
+.hud-btn {
   width: 34px; height: 34px; padding: 6px; display: grid; place-items: center;
   color: inherit; background: rgba(5, 1, 13, .35); border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: 50%;
   cursor: pointer; pointer-events: auto; opacity: .8; filter: drop-shadow(0 0 5px var(--accent));
   -webkit-tap-highlight-color: transparent;
 }
-.hud-btn.snd svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hud-btn svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .hud-btn.snd .spk { fill: currentColor; fill-opacity: .25; }
 .hud-btn.snd .off { display: none; }
 .hud-btn.snd[aria-pressed="false"] { opacity: .5; }
@@ -390,3 +391,12 @@ body.glitching main { animation: domGlitch .5s steps(1); }
 .ask .btn { font-size: 13px; padding: 8px 14px; }
 .ask .no { padding: 8px 12px; opacity: .7; }
 @keyframes askIn { from { opacity: 0; translate: 0 6px; } to { opacity: 1; translate: 0 0; } }
+
+/* a short message at the bottom (how to add the app to an iPhone's home screen) */
+.toast {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
+  max-width: min(86vw, 360px); margin: 0; padding: 10px 14px; text-align: center; font-size: 12px; letter-spacing: .08em; line-height: 1.5;
+  color: var(--accent); background: rgba(5, 1, 13, .88); border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 10px;
+  text-shadow: 0 0 8px var(--accent); box-shadow: 0 0 18px rgba(0, 240, 255, .25); pointer-events: none;
+}
+.toast[hidden] { display: none; }
