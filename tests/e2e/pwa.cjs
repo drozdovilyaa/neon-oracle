@@ -70,6 +70,46 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     }
   }
 
+  // 4. the installed app starts with the hints and the on-screen prompt off; drawing a cross turns them on, again off
+  {
+    const save = { 'neon-oracle-mind': JSON.stringify({ v: 2, chapter: 1, picked: { 0: 'window' }, found: ['window'], shapes: {}, visits: 1, media: 'declined' }) };
+    const installedMode = async (ctx) => { await ctx.addInitScript(() => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (q === '(display-mode: fullscreen)' ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q)); }); };
+    const wake = async (h) => {
+      await h.page.waitForFunction(() => document.querySelector('#app').classList.contains('dreaming'), null, { timeout: 15000 });
+      await h.touch('touchStart', 30, 600); for (let i = 1; i <= 8; i++) { await h.touch('touchMove', 30 + i * 30, 600); await h.page.waitForTimeout(16); }
+      await h.touch('touchEnd'); await h.page.waitForTimeout(900);
+    };
+    const drawLine = async (h, x0, y0, x1, y1, n = 10) => {
+      for (let i = 0; i <= n; i++) await h.touch(i ? 'touchMove' : 'touchStart', x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n);
+      await h.touch('touchEnd');
+    };
+    const drawCross = async (h) => { await drawLine(h, 195, 170, 195, 340); await drawLine(h, 110, 255, 280, 255); await h.page.waitForTimeout(300); };
+
+    const plain = await open('?test=1', { storage: save });
+    c.ok(await plain.page.evaluate(() => __hints()) === true, 'browser: hints on by default');
+    await plain.close();
+
+    const h = await open('?test=1', { storage: save, before: installedMode }); const { page } = h;
+    c.ok(await page.evaluate(() => __hints()) === false, 'installed app: hints off by default');
+    await wake(h);
+    await page.waitForFunction(() => __director.state.waitingFor === 'option', null, { timeout: 20000 });
+    await page.waitForTimeout(31000); // H2 would have come at +25 s
+    c.ok(await page.evaluate(() => __director.state.rung) === 0, 'no hint in 31 s: rung ' + await page.evaluate(() => __director.state.rung));
+    await wake(h).catch(() => {});
+    await drawCross(h);
+    c.ok(/HINTS ON/.test(await toastText(page) || ''), 'a cross: "HINTS ON": ' + await toastText(page));
+    c.ok(await page.evaluate(() => __hints()) === true && await page.evaluate(() => localStorage.getItem('neon-oracle-hints')) === 'on', 'hints on and remembered');
+    await page.waitForTimeout(3500);
+    await drawCross(h);
+    c.ok(/HINTS OFF/.test(await toastText(page) || ''), 'a second cross: "HINTS OFF": ' + await toastText(page));
+    c.ok(await page.evaluate(() => __hints()) === false, 'hints off again');
+    // a line on its own, or a swipe, never toggles
+    await drawLine(h, 195, 170, 195, 340); await page.waitForTimeout(3000);
+    c.ok(await page.evaluate(() => __hints()) === false, 'one line is not a cross');
+    c.ok(h.errors.length === 0, 'hints switch: no page errors ' + h.errors.join(' | '));
+    await h.close();
+  }
+
   // 3. the real service worker, on localhost (a secure origin): visit once, stop the server, open it again
   {
     const server = http.createServer((req, res) => {

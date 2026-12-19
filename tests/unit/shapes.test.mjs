@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { recognize, normalise, SHAPES, ACCEPT } from '../../shapes.js';
+import { recognize, normalise, isCross, SHAPES, ACCEPT } from '../../shapes.js';
 
 const SHORT = 400; // short screen side, px
 let seed = 11;
@@ -67,4 +67,38 @@ test('normalise gives 64 points inside the unit box', () => {
   const n = normalise(stroke('heart'));
   assert.equal(n.length, 64);
   for (const p of n) assert.ok(p.x >= -1e-9 && p.x <= 1 + 1e-9 && p.y >= -1e-9 && p.y <= 1 + 1e-9);
+});
+
+/* ---------------- a cross: two straight strokes that cross each other ---------------- */
+
+// a straight stroke from (x0,y0) to (x1,y1), n points over ms starting at t0, a little hand jitter
+function line(x0, y0, x1, y1, { t0 = 0, ms = 500, n = 20, jitter = 3 } = {}) {
+  return Array.from({ length: n + 1 }, (_, i) => ({ x: x0 + (x1 - x0) * i / n + (rnd() - 0.5) * jitter, y: y0 + (y1 - y0) * i / n + (rnd() - 0.5) * jitter, t: t0 + ms * i / n }));
+}
+const cross = (a, b, o = {}) => isCross(a, b, { short: SHORT, ...o });
+
+test('isCross: a plus (down, then across) and an X (two diagonals), either order or direction', () => {
+  assert.ok(cross(line(200, 150, 200, 400), line(80, 275, 330, 275, { t0: 900 })), 'plus');
+  assert.ok(cross(line(100, 150, 320, 400), line(320, 150, 100, 400, { t0: 1000 })), 'X');
+  assert.ok(cross(line(330, 275, 80, 275), line(200, 400, 200, 150, { t0: 800 })), 'plus, drawn backwards');
+  assert.ok(cross(line(120, 160, 300, 380), line(300, 160, 120, 380, { t0: 700 })), 'X, other way round');
+});
+test('isCross: lines that cross a little off-centre still count; a slightly tilted plus too', () => {
+  assert.ok(cross(line(200, 150, 205, 400), line(80, 230, 330, 250, { t0: 900 })), 'tilted, crossing above the middle');
+});
+test('isCross: not for parallel lines, a T, an L, lines that miss each other, or a shallow angle', () => {
+  assert.ok(!cross(line(100, 200, 300, 200), line(100, 300, 300, 300, { t0: 900 })), 'parallel');
+  assert.ok(!cross(line(80, 200, 330, 200), line(200, 200, 200, 420, { t0: 900 })), 'a T: the second starts on the first');
+  assert.ok(!cross(line(100, 150, 100, 400), line(100, 400, 330, 400, { t0: 900 })), 'an L');
+  assert.ok(!cross(line(100, 150, 100, 300), line(200, 200, 330, 200, { t0: 900 })), 'miss');
+  assert.ok(!cross(line(100, 200, 330, 200), line(100, 230, 330, 330, { t0: 900 })), 'about 25°: too shallow');
+});
+test('isCross: not for curves, tiny strokes, a slow or late second stroke, or a stroke with few points', () => {
+  const arc = Array.from({ length: 21 }, (_, i) => ({ x: 100 + 220 * i / 20, y: 300 - Math.sin(Math.PI * i / 20) * 110, t: 500 * i / 20 }));
+  assert.ok(!cross(arc, line(200, 150, 200, 420, { t0: 900 })), 'an arc');
+  assert.ok(!cross(line(190, 270, 210, 290), line(190, 290, 210, 270, { t0: 900 })), 'tiny');
+  assert.ok(!cross(line(200, 150, 200, 400), line(80, 275, 330, 275, { t0: 4500 })), 'second stroke 4 s later');
+  assert.ok(!cross(line(200, 150, 200, 400, { ms: 5000 }), line(80, 275, 330, 275, { t0: 5600 })), 'a 5 s stroke');
+  assert.ok(!cross(line(200, 150, 200, 400, { n: 4 }), line(80, 275, 330, 275, { t0: 900 })), 'five points');
+  assert.ok(!cross(line(80, 275, 330, 275, { t0: 0 }), line(200, 150, 200, 400, { t0: -900 })), 'the second before the first');
 });

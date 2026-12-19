@@ -9,13 +9,13 @@ const ch = (id) => CHAPTERS.find((c) => c.id === id);
 const idx = (id) => CHAPTERS.findIndex((c) => c.id === id);
 
 // a fake world: clock, seeded rand, a director; `run` ticks every 100 ms and collects beats
-function world({ chapter = 0, cam = true, motion = false, media = null } = {}) {
+function world({ chapter = 0, cam = true, motion = false, media = null, hints = () => true } = {}) {
   let t = 0, seed = 3;
   const progress = createProgress({ chapters: CHAPTERS, storage: store(), now: () => t });
   if (chapter) progress.setChapter(chapter);
   if (media) progress.setMedia(media);
   const av = { cam, motion };
-  const d = createDirector({ chapters: CHAPTERS, progress, now: () => t, rand: () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646, avail: () => av });
+  const d = createDirector({ chapters: CHAPTERS, progress, now: () => t, rand: () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646, avail: () => av, hints });
   const beats = [];
   const run = (ms, { live = true, speaking = false } = {}) => { for (let e = 0; e < ms; e += 100) { t += 100; const b = d.tick(live, speaking); if (b) beats.push({ ...b, t }); } };
   const says = () => beats.filter((b) => b.say).map((b) => b.say.text);
@@ -220,4 +220,34 @@ test('every path ≤ 15 min', () => {
     }
     assert.ok(endAt !== null && endAt <= 900_000, `mask ${mask}: ended at ${endAt}`);
   }
+});
+
+/* hints switch (the installed app starts with hints off): the story goes on, only the nudging stops */
+test('hints off: the opener still comes, no hint or prompt ever follows, the chapter can still be completed', () => {
+  const w = atOption('kai', { hints: () => false }), k = ch('kai');
+  assert.equal(w.says()[0], k.opener.text);
+  w.run(600000);
+  assert.deepEqual(w.says(), [k.opener.text], 'only the opener in ten minutes');
+  assert.ok(!w.beats.some((b) => b.prompt), 'no prompt');
+  assert.deepEqual(w.d.event({ type: 'pat' }), { memory: 'kai' });
+});
+test('hints off: the prologue ask and the camera ask are story, not hints', () => {
+  const p = world({ hints: () => false }); p.d.event({ type: 'greeted' }); p.run(10200);
+  assert.deepEqual(p.says(), [ch('prologue').ask.afterGreet.text]);
+  const b = atOption('blackout', { cam: false, hints: () => false });
+  b.run(60000);
+  assert.equal(b.beats.filter((x) => x.askCamera).length, 1);
+});
+test('hints switched on later start with H2 25 s from then, not an instant burst for the time that passed', () => {
+  let on = false;
+  const w = atOption('kai', { hints: () => on }), k = ch('kai');
+  w.run(120000); assert.equal(w.says().length, 1);
+  on = true; w.run(24800); assert.equal(w.says().length, 1, 'nothing yet');
+  w.run(400); assert.equal(w.says()[1], k.hints[0].text, 'H2 25 s after switching on');
+});
+test('hints switched off mid-chapter stop the ladder; the prompt already up is the mind\'s to clear', () => {
+  let on = true;
+  const w = atOption('kai', { hints: () => on });
+  w.run(26000); assert.equal(w.says().length, 2);
+  on = false; w.run(300000); assert.equal(w.says().length, 2, 'no more hints');
 });

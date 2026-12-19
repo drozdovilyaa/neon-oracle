@@ -6,7 +6,7 @@
 // - Google Fonts are cached after first use. Everything else (other origins, non-GET, Range, this file) is untouched.
 // V is the same cache-bust number as the ?v= in index.html and app.js (tests/unit/pwa.test.mjs keeps them equal).
 'use strict';
-const V = '1796406624';
+const V = '1797686597';
 const SHELL = 'nova-shell-' + V, MEDIA = 'nova-media';
 const CORE = ['manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];

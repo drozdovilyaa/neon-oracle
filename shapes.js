@@ -107,3 +107,25 @@ export function recognize(points, { short }) {
   if (score >= ACCEPT && score - second >= MARGIN && ratio >= PATH_MIN[top]) return { shape: top, near: null, score };
   return { shape: null, near: score >= NEAR_MIN && ratio >= PATH_MIN[top] * 0.8 ? top : null, score };
 }
+
+// A cross: two straight strokes, the second starting within 2.5 s of the first ending, that cross each other away
+// from their ends at a clear angle (a plus or an X). Used as a secret switch (app.js), so it is strict about accidents:
+// each stroke is long enough, quick, nearly straight and has enough points; a T, an L, parallel or shallow lines fail.
+const CROSS = { minPoints: 8, minMs: 150, maxMs: 3000, gapMs: 2500, minLen: 0.2, straight: 0.8, margin: 0.15, sin: 0.77 };
+export function isCross(a, b, { short }) {
+  const line = (pts) => {
+    if (!pts || pts.length < CROSS.minPoints) return null;
+    const p = pts[0], q = pts[pts.length - 1], ms = q.t - p.t, len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (ms < CROSS.minMs || ms > CROSS.maxMs || len < CROSS.minLen * short || len / pathLength(pts) < CROSS.straight) return null;
+    return { p, d: { x: q.x - p.x, y: q.y - p.y }, len, t0: p.t, t1: q.t };
+  };
+  const A = line(a), B = line(b);
+  if (!A || !B) return false;
+  const gap = B.t0 - A.t1;
+  if (gap < 0 || gap > CROSS.gapMs) return false;
+  const den = A.d.x * B.d.y - A.d.y * B.d.x; // 0 when parallel
+  if (Math.abs(den) / (A.len * B.len) < CROSS.sin) return false;
+  const w = { x: B.p.x - A.p.x, y: B.p.y - A.p.y };
+  const u = (w.x * B.d.y - w.y * B.d.x) / den, v = (w.x * A.d.y - w.y * A.d.x) / den; // where along each line they meet
+  return u >= CROSS.margin && u <= 1 - CROSS.margin && v >= CROSS.margin && v <= 1 - CROSS.margin;
+}

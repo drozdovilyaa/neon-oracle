@@ -2,17 +2,17 @@
  * Flow: dreaming -> idle (home) -> scanning (hold finger) -> decrypting -> result (prediction + unique animation)
  * The oracle is Nova, a 3D anime girl (nova.js).
  */
-import { Nova } from './nova.js?v=1796406624';
-import { createMind } from './mind.js?v=1796406624';
-import { createDirector } from './director.js?v=1796406624';
-import { recognize, normalise } from './shapes.js?v=1796406624';
-import * as story from './story.js?v=1796406624';
-import { startSenses, createTaps } from './senses.js?v=1796406624';
-import { createProgress } from './progress.js?v=1796406624';
-import { ALL, readout, choosePrediction } from './predictions.js?v=1796406624';
-import { createLayers } from './layers.js?v=1796406624';
-import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1796406624';
-import { makeScenes } from './scenes.js?v=1796406624';
+import { Nova } from './nova.js?v=1797686597';
+import { createMind } from './mind.js?v=1797686597';
+import { createDirector } from './director.js?v=1797686597';
+import { recognize, normalise, isCross } from './shapes.js?v=1797686597';
+import * as story from './story.js?v=1797686597';
+import { startSenses, createTaps } from './senses.js?v=1797686597';
+import { createProgress } from './progress.js?v=1797686597';
+import { ALL, readout, choosePrediction } from './predictions.js?v=1797686597';
+import { createLayers } from './layers.js?v=1797686597';
+import { TRANCE_LINES as tranceLines, APP_LINES, STARTER, voiceOrder } from './voice-plan.js?v=1797686597';
+import { makeScenes } from './scenes.js?v=1797686597';
 
   const $ = (s) => document.querySelector(s);
   const TAU = Math.PI * 2;
@@ -963,14 +963,21 @@ import { makeScenes } from './scenes.js?v=1796406624';
 
   // her mind decides when she speaks, feels or acts; her senses tell it what you do
   // her story: which chapter is open, what she asks of you, when she hints (director.js)
-  const director = createDirector({ chapters: story.CHAPTERS, progress, now: () => performance.now(), avail: () => senses.available() });
+  // Hints and the on-screen prompt: on in the browser, off in the installed app until you draw a cross (toggles, remembered).
+  const HINTS_KEY = 'neon-oracle-hints';
+  const installed = () => ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
+  const hintsOn = () => {
+    let v = null; try { v = localStorage.getItem(HINTS_KEY); } catch (e) { /* storage blocked */ }
+    return v === 'on' ? true : v === 'off' ? false : !installed();
+  };
+  const director = createDirector({ chapters: story.CHAPTERS, progress, now: () => performance.now(), avail: () => senses.available(), hints: hintsOn });
   const mind = createMind({ actor, story, now: () => performance.now(), progress, director });
   const mindMode = () => {
     const st = app.dataset.state;
     return st === 'idle' ? (app.classList.contains('dreaming') ? 'dream' : 'idle') : st === 'result' ? 'result' : 'busy';
   };
   const senses = startSenses({ emit: (e) => mind.event(e), getMode: () => mind.state.mode });
-  if (tracing) { window.__mind = mind; window.__director = director; window.__senses = senses; window.__progress = progress; window.__layers = layers; }
+  if (tracing) { window.__hints = hintsOn; window.__mind = mind; window.__director = director; window.__senses = senses; window.__progress = progress; window.__layers = layers; }
   const answerAsk = async (yes) => {
     askEl.hidden = true;
     let ok = false;
@@ -981,7 +988,7 @@ import { makeScenes } from './scenes.js?v=1796406624';
   document.addEventListener('visibilitychange', () => { if (document.hidden && lineDone) { endLine(true); Audio.stopVoice(); } });
   askEl.querySelector('.yes').addEventListener('click', () => answerAsk(true));
   askEl.querySelector('.no').addEventListener('click', () => answerAsk(false));
-  if (params.get('debug') === '1') import('./debug.js?v=1796406624').then((m) => m.startDebug({ mind, director, senses, progress }));
+  if (params.get('debug') === '1') import('./debug.js?v=1797686597').then((m) => m.startDebug({ mind, director, senses, progress }));
   Audio.onSpeech = (on) => Nova.talk(on);
   Audio.onWord = () => Nova.wordPulse();
   Audio.onLevel = (v, shapes) => Nova.voiceLevel(v, shapes);
@@ -1407,7 +1414,7 @@ import { makeScenes } from './scenes.js?v=1796406624';
   // Drawing (spec §7): a stroke after her greeting, anywhere but the scanner or a button (a phone has little bare
   // background, so a stroke may cross her too: the shape guards keep taps and rubs on her from ever counting). It
   // glows cyan as you draw; a recognised heart, star or circle flashes magenta and goes to her story.
-  let drawing = null;
+  let drawing = null, lastStroke = null; // lastStroke: the stroke before, for a two-stroke cross
   window.addEventListener('pointerdown', (e) => {
     // dreaming after her greeting counts too: she drifts off 5 s after your last touch, long before her hints come,
     // so the stroke that wakes her is also the drawing she asked for
@@ -1426,8 +1433,10 @@ import { makeScenes } from './scenes.js?v=1796406624';
     const d = drawing; drawing = null;
     d.fadeFrom = performance.now();
     if (d.pts.length < 8) return;
-    const r = recognize(d.pts, { short: Math.min(innerWidth, innerHeight) });
+    const short = Math.min(innerWidth, innerHeight), r = recognize(d.pts, { short });
     if (tracing) { window.__lastShape = r; window.__lastStroke = d.pts; }
+    const before = lastStroke; lastStroke = r.shape ? null : d.pts;
+    if (!r.shape && before && isCross(before, d.pts, { short })) { lastStroke = null; toggleHints(); return; } // two crossing lines: the hints switch
     if (r.shape) {
       d.color = '#ff2bd6'; // recognised: the stroke flashes magenta
       buzz(20);
@@ -1587,10 +1596,15 @@ import { makeScenes } from './scenes.js?v=1796406624';
   // iPhone Safari has none, so the button shows how (Share → Add to Home Screen). Hidden once it runs installed.
   const installBtn = $('#install'), toast = $('#toast');
   let installEv = null, toastT = 0, menuHowTo = false;
-  const installed = () => ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
   const onIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const paintInstall = () => { installBtn.hidden = installed() || !(installEv || onIOS || menuHowTo); };
   const say = (text, ms = 7000) => { toast.textContent = text; toast.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { toast.hidden = true; }, ms); };
+  function toggleHints() {
+    const on = !hintsOn();
+    try { localStorage.setItem(HINTS_KEY, on ? 'on' : 'off'); } catch (e) { /* this visit only */ }
+    actor.prompt(on ? director.state.prompt : null); // off: take the on-screen prompt down at once
+    buzz([20, 40, 20]); say(on ? 'HINTS ON' : 'HINTS OFF', 3000);
+  }
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; menuHowTo = false; paintInstall(); });
   window.addEventListener('appinstalled', () => { installEv = null; menuHowTo = false; paintInstall(); });
   installBtn.addEventListener('click', async () => {

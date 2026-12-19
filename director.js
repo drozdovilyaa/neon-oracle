@@ -1,7 +1,8 @@
 // Nova's story director: where you are in Mia's story and what she needs from you next (spec 2026-12-04 §6).
 // It reads the chapter script (story.CHAPTERS), decides which events complete the open chapter, and paces the hint
 // ladder: the opener, then H2 at +25 s, H3 and the on-screen prompt at +55 s, then H2 and H3 once more 90 s apart;
-// after four spoken hints she stops nagging and only the prompt stays on screen. mind.js
+// after four spoken hints she stops nagging and only the prompt stays on screen. `hints()` switches the ladder (and so the
+// prompt) off: the openers, the prologue ask and the camera ask are story and stay. mind.js
 // asks it for the next beat on every tick and forwards every event; the mind tells the memories.
 // Pure: clock, randomness and the available senses are injected (tests/unit/director.test.mjs).
 
@@ -12,7 +13,7 @@ const H2_AT = 25000, H3_AFTER = 30000, LADDER_EVERY = 90000, MAX_HINTS = 4; // s
 const BREATHER = [8000, 12000]; // after a memory, before the next opener
 const QUIET = new Set(['greeted', 'left', 'back', 'media', 'readingStarted', 'readingDone']); // not touches
 
-export function createDirector({ chapters, progress, now, rand = Math.random, avail = () => ({ cam: false, motion: false }) }) {
+export function createDirector({ chapters, progress, now, rand = Math.random, avail = () => ({ cam: false, motion: false }), hints = () => true }) {
   // phase: 'pre' (not greeted) | 'ask' (prologue, before the ask) | 'opener' (waiting to open a chapter) |
   //        'option' (a chapter is open; 'still' in the prologue) | 'memory' (being told) | 'breather' | 'done'
   let phase = 'pre', greetedAt = 0, readingSeen = false, readingAsk = false;
@@ -99,6 +100,7 @@ export function createDirector({ chapters, progress, now, rand = Math.random, av
     }
     // phase 'option': the camera ask right after the opener, then the ladder
     if (camAsk) { camAsk = false; camAsked = true; return { askCamera: true }; }
+    if (!hints()) { nextHintAt = Math.max(nextHintAt, t + H2_AT); return null; } // switched off: the nudging stops, the story goes on
     if (rung >= MAX_HINTS || t < nextHintAt) return null;
     rung++;
     nextHintAt = t + (rung === 1 ? H3_AFTER : LADDER_EVERY);
