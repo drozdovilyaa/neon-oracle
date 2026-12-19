@@ -15,7 +15,8 @@ test('manifest: installable fields, every icon exists at its declared size', () 
   const m = JSON.parse(read('manifest.webmanifest'));
   assert.equal(m.name, 'Neon Oracle: Nova');
   assert.equal(m.short_name, 'Nova');
-  assert.equal(m.display, 'standalone');
+  assert.equal(m.display, 'standalone', 'the fallback for browsers without display_override');
+  assert.deepEqual(m.display_override, ['fullscreen', 'standalone'], 'Android: no status or navigation bar, standalone where fullscreen is refused');
   assert.equal(m.start_url, './'); assert.equal(m.scope, './');
   assert.equal(m.orientation, 'portrait');
   assert.match(m.theme_color, /^#[0-9a-f]{6}$/i); assert.match(m.background_color, /^#[0-9a-f]{6}$/i);

@@ -45,6 +45,12 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     const h2 = await open('?test=1', { before: async (ctx) => { await ctx.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true })); } });
     c.ok(!(await shown(h2.page)), 'iPhone, opened from the home screen: no install button');
     await h2.close();
+    // Android opens the installed app in fullscreen mode (manifest display_override): that is "installed" too
+    for (const mode of ['fullscreen', 'standalone', 'minimal-ui']) {
+      const h3 = await open('?test=1', { before: async (ctx) => { await ctx.addInitScript((m) => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (q === `(display-mode: ${m})` ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q)); }, mode); } });
+      c.ok(!(await shown(h3.page)), `display-mode ${mode}: no install button`);
+      await h3.close();
+    }
   }
 
   // 3. the real service worker, on localhost (a secure origin): visit once, stop the server, open it again

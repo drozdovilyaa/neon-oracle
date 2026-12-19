@@ -1587,7 +1587,7 @@ import { makeScenes } from './scenes.js?v=1796406624';
   // iPhone Safari has none, so the button shows how (Share → Add to Home Screen). Hidden once it runs installed.
   const installBtn = $('#install'), toast = $('#toast');
   let installEv = null, toastT = 0;
-  const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const installed = () => ['standalone', 'fullscreen', 'minimal-ui'].some((m) => matchMedia(`(display-mode: ${m})`).matches) || navigator.standalone === true;
   const onIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const paintInstall = () => { installBtn.hidden = installed() || !(installEv || onIOS); };
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEv = e; paintInstall(); });
