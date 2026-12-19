@@ -8,6 +8,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 (async () => {
   const c = checker('pwa');
+  const toastText = (page) => page.evaluate(() => { const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent : null; });
   const shown = (page) => page.evaluate(() => { const b = document.querySelector('#install'); return !!b && !b.hidden && getComputedStyle(b).display !== 'none'; });
 
   // 1. Android / desktop: the button appears when the browser offers the install prompt, and asks it
@@ -26,9 +27,25 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
     await page.waitForTimeout(300);
     c.ok((await page.evaluate(() => window.__prompted)) === 1, 'the install prompt was asked once');
     c.ok(!(await shown(page)), 'button gone after the prompt');
+    c.ok(/INSTALLING/.test(await toastText(page) || ''), 'accepted: she says it is installing: ' + await toastText(page));
     await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
     c.ok(!(await shown(page)), 'still gone once installed');
     c.ok(h.errors.length === 0, 'install button: no page errors ' + h.errors.join(' | '));
+    await h.close();
+  }
+
+  // 1b. the prompt was closed without installing: the button stays, and shows the browser-menu way instead
+  {
+    const h = await open('?test=1', { context: { userAgent: 'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' } }); const { page } = h;
+    await page.evaluate(() => {
+      const ev = new Event('beforeinstallprompt', { cancelable: true });
+      ev.prompt = () => Promise.resolve(); ev.userChoice = Promise.resolve({ outcome: 'dismissed' });
+      window.dispatchEvent(ev);
+    });
+    await page.click('#install'); await page.waitForTimeout(400);
+    c.ok(await shown(page), 'dismissed: the button is still there');
+    await page.click('#install'); await page.waitForTimeout(300);
+    c.ok(/MENU/.test(await toastText(page) || '') && /INSTALL/.test(await toastText(page) || ''), 'dismissed: the browser-menu how-to: ' + await toastText(page));
     await h.close();
   }
 
